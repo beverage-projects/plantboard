@@ -30,7 +30,10 @@ jobs:
 
       - name: Version aus config.yaml lesen
         id: v
-        run: echo "version=$(grep -E '^version:' plantboard/config.yaml | sed -E 's/version: *\"?([^\"]+)\"?/\1/')" >> "$GITHUB_OUTPUT"
+          run: |
+          V=$(grep -E '^version:' plantboard/config.yaml | sed -E 's/^version: *"?([^"]+)"?.*/\1/')
+          echo "Version: $V"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
 
       - name: Code bündeln und minimieren
         run: |
