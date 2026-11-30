@@ -1,0 +1,824 @@
+// HMI: Laufzeitansicht und grafischer Editor
+import { SYMBOLS, CATEGORIES, COMMON_PROPS, defaults, previewSvg, esc } from './symbols.js';
+import {
+  S, on, uid, fmt, toBool, tagById, writeTag, inputTag, history, setDirty, saveProject, toast, modal, confirmDlg,
+  tagOptions, pickFile, readFile, api,
+} from './core.js';
+
+const SVGNS = 'http://www.w3.org/2000/svg';
+
+export function mountHmi(root, opts = {}) {
+  const st = {
+    mode: 'run',
+    pageId: opts.page || S.project.settings.startPage,
+    sel: new Set(),
+    zoom: 1,
+    fit: true,
+    showGrid: true,
+    undo: [],
+    redo: [],
+    draw: null,      // Rohr zeichnen: {points:[]}
+    drag: null,
+    clipboard: null,
+  };
+  const kiosk = !!opts.kiosk;
+
+  root.innerHTML = `<div class="hmi ${kiosk ? 'kiosk' : ''}">
+    <div class="hmi-bar">
+      <div class="page-tabs"></div>
+      <div class="edit-tools">
+        <button class="ib" data-a="undo" title="Rückgängig (Strg+Z)">↶</button>
+        <button class="ib" data-a="redo" title="Wiederholen (Strg+Y)">↷</button>
+        <span class="sep"></span>
+        <button class="ib" data-a="zout" title="Verkleinern">−</button>
+        <button class="ib zl" data-a="zfit" title="Einpassen">100%</button>
+        <button class="ib" data-a="zin" title="Vergrößern">+</button>
+        <button class="ib" data-a="grid" title="Raster ein/aus">#</button>
+        <span class="sep"></span>
+        <button class="btn sm" data-a="pages">Seiten…</button>
+        <button class="btn sm primary" data-a="save">Speichern</button>
+      </div>
+      <div class="hint"></div>
+      <span class="grow"></span>
+      ${kiosk ? '' : '<button class="btn sm" data-a="mode">✎ Bearbeiten</button>'}
+    </div>
+    <div class="hmi-body">
+      <aside class="palette"></aside>
+      <div class="canvas-wrap"><svg class="cv" xmlns="${SVGNS}"></svg></div>
+      <aside class="props"></aside>
+    </div>
+  </div>`;
+
+  const $ = (s) => root.querySelector(s);
+  const hmiEl = $('.hmi');
+  const svg = $('.cv');
+  const wrap = $('.canvas-wrap');
+  const propsEl = $('.props');
+  const hintEl = $('.hint');
+
+  const page = () => S.project.pages.find((p) => p.id === st.pageId) || S.project.pages[0];
+  const elById = (id) => page().elements.find((e) => e.id === id);
+  const edit = () => st.mode === 'edit';
+  const grid = () => Number(page().grid) || 10;
+  const snap = (v) => Math.round(v / grid()) * grid();
+
+  // ---------------- Kontext für Symbole ----------------
+  let alarmTags = new Set();
+  const ctx = {
+    v: (id) => (id ? S.values[id]?.v : undefined),
+    b: (id) => (id ? toBool(S.values[id]?.v) : false),
+    good: (id) => !!id && S.values[id]?.q === 'good',
+    f: (id, dec) => fmt(id, dec),
+    tag: tagById,
+    alarm: (id) => alarmTags.has(id),
+    write: (id, v, c) => { if (!edit()) writeTag(id, v, c); },
+    input: (id, t) => { if (!edit()) inputTag(id, t); },
+    nav: (pid) => { if (pid) showPage(pid); },
+    history,
+  };
+
+  // ---------------- Rendern ----------------
+  function elHtml(e) {
+    const s = SYMBOLS[e.type];
+    if (!s) return '';
+    e.p = { ...defaults(e.type), ...(e.p || {}) };
+    if (s.isPipe) return `<g class="el el-pipe" data-id="${e.id}">${s.render(e)}</g>`;
+    const rot = Number(e.rot) || 0;
+    const clickable = !!s.click && (e.p.cmdTag || e.p.tag || e.p.action === 'page');
+    return `<g class="el el-${e.type} ${clickable ? 'clickable' : ''}" data-id="${e.id}" transform="translate(${e.x},${e.y})">
+      <g class="rot" ${rot ? `transform="rotate(${rot} ${e.w / 2} ${e.h / 2})"` : ''}>${s.render(e)}</g>
+      <rect class="hit" x="0" y="0" width="${e.w}" height="${e.h}"/></g>`;
+  }
+
+  /** Beschriftungen aus gedrehten Gruppen herausziehen (damit Text lesbar bleibt) */
+  function fixLabels(g, e) {
+    const rot = Number(e.rot) || 0;
+    if (!rot || SYMBOLS[e.type]?.isPipe) return;
+    const a = (rot * Math.PI) / 180;
+    const hh = Math.abs((e.w / 2) * Math.sin(a)) + Math.abs((e.h / 2) * Math.cos(a));
+    const hw = Math.abs((e.w / 2) * Math.cos(a)) + Math.abs((e.h / 2) * Math.sin(a));
+    const vertical = rot % 180 !== 0;
+    g.querySelectorAll('.rot .sym-label').forEach((t) => {
+      if (vertical) {
+        // bei senkrechter Lage Beschriftung rechts daneben
+        t.setAttribute('x', e.w / 2 + hw + 6);
+        t.setAttribute('y', e.h / 2 + 5);
+        t.setAttribute('text-anchor', 'start');
+      } else {
+        const top = Number(t.getAttribute('y')) < 0;
+        t.setAttribute('y', top ? e.h / 2 - hh - 8 : e.h / 2 + hh + 16);
+      }
+      g.insertBefore(t, g.querySelector('.hit'));
+    });
+  }
+
+  function renderCanvas() {
+    const pg = page();
+    svg.setAttribute('viewBox', `0 0 ${pg.width} ${pg.height}`);
+    const gs = grid();
+    svg.innerHTML = `<defs><pattern id="gridp" width="${gs}" height="${gs}" patternUnits="userSpaceOnUse"><path d="M${gs} 0H0V${gs}" class="gridline"/></pattern>
+      <pattern id="gridP" width="${gs * 10}" height="${gs * 10}" patternUnits="userSpaceOnUse"><rect width="${gs * 10}" height="${gs * 10}" fill="url(#gridp)"/><path d="M${gs * 10} 0H0V${gs * 10}" class="gridline major"/></pattern></defs>
+      <rect class="page-bg" width="${pg.width}" height="${pg.height}" fill="${esc(pg.background || '#1b2330')}"/>
+      ${edit() && st.showGrid ? `<rect width="${pg.width}" height="${pg.height}" fill="url(#gridP)" pointer-events="none"/>` : ''}
+      <g class="layer">${pg.elements.map(elHtml).join('')}</g><g class="overlay"></g>`;
+    svg.querySelectorAll('.layer > .el').forEach((g) => fixLabels(g, elById(g.dataset.id)));
+    applyZoom();
+    updateValues();
+    drawOverlay();
+  }
+
+  function rerenderEl(e) {
+    const old = svg.querySelector(`.layer > [data-id="${e.id}"]`);
+    if (!old) return renderCanvas();
+    const tmp = document.createElementNS(SVGNS, 'g');
+    tmp.innerHTML = elHtml(e);
+    const g = tmp.firstElementChild;
+    old.replaceWith(g);
+    fixLabels(g, e);
+    updateOne(g, e);
+  }
+
+  function updateOne(g, e) {
+    const s = SYMBOLS[e.type];
+    if (!s || !e) return;
+    try { if (s.update) s.update(g, e, ctx); } catch (err) { console.warn(e.type, err); }
+    if (e.p.visTag) {
+      let vis = ctx.b(e.p.visTag);
+      if (e.p.visInvert) vis = !vis;
+      g.classList.toggle('hidden', !vis && !edit());
+      g.classList.toggle('ghost', !vis && edit());
+    } else g.classList.remove('hidden', 'ghost');
+  }
+
+  let raf = null;
+  function updateValues() {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = null;
+      alarmTags = new Set((S.alarms.active || []).filter((a) => a.active).map((a) => a.tagId));
+      const map = new Map(page().elements.map((e) => [e.id, e]));
+      svg.querySelectorAll('.layer > .el').forEach((g) => updateOne(g, map.get(g.dataset.id)));
+    });
+  }
+
+  function applyZoom() {
+    const pg = page();
+    if (!edit()) {
+      svg.removeAttribute('width'); svg.removeAttribute('height');
+      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+      svg.classList.add('fitall');
+      return;
+    }
+    svg.classList.remove('fitall');
+    if (st.fit) {
+      const r = wrap.getBoundingClientRect();
+      st.zoom = Math.max(0.1, Math.min((r.width - 24) / pg.width, (r.height - 24) / pg.height));
+    }
+    svg.setAttribute('width', Math.round(pg.width * st.zoom));
+    svg.setAttribute('height', Math.round(pg.height * st.zoom));
+    root.querySelector('.zl').textContent = `${Math.round(st.zoom * 100)}%`;
+  }
+
+  // ---------------- Seiten ----------------
+  function renderTabs() {
+    const tabs = $('.page-tabs');
+    const pages = S.project.pages;
+    tabs.innerHTML = pages.length > 1 || edit()
+      ? pages.map((p) => `<button class="ptab ${p.id === st.pageId ? 'on' : ''}" data-p="${p.id}">${esc(p.name)}</button>`).join('')
+      : `<span class="ptitle">${esc(pages[0].name)}</span>`;
+    tabs.querySelectorAll('[data-p]').forEach((b) => b.addEventListener('click', () => showPage(b.dataset.p)));
+  }
+
+  function showPage(id) {
+    if (!S.project.pages.find((p) => p.id === id)) return;
+    st.pageId = id;
+    st.sel.clear();
+    cancelDraw();
+    renderTabs();
+    renderCanvas();
+    renderProps();
+    if (!kiosk && opts.onPage) opts.onPage(id);
+  }
+
+  // ---------------- Modus ----------------
+  function setMode(m) {
+    st.mode = m;
+    hmiEl.classList.toggle('editing', m === 'edit');
+    const mb = root.querySelector('[data-a=mode]');
+    if (mb) mb.textContent = m === 'edit' ? '✓ Fertig' : '✎ Bearbeiten';
+    st.sel.clear();
+    cancelDraw();
+    if (m === 'edit') renderPalette();
+    renderTabs();
+    renderCanvas();
+    renderProps();
+  }
+
+  // ---------------- Palette ----------------
+  function renderPalette() {
+    const pal = $('.palette');
+    pal.innerHTML = CATEGORIES.map((c) => {
+      const items = Object.values(SYMBOLS).filter((s) => s.cat === c);
+      return `<div class="pcat">${esc(c)}</div><div class="pgrid">${items.map((s) => `<div class="pitem" draggable="${!s.isPipe}" data-t="${s.type}" title="${esc(s.name)}">${previewSvg(s.type)}<span>${esc(s.name)}</span></div>`).join('')}</div>`;
+    }).join('');
+    pal.querySelectorAll('.pitem').forEach((it) => {
+      it.addEventListener('click', () => {
+        const t = it.dataset.t;
+        if (SYMBOLS[t].isPipe) return startDraw();
+        const r = wrap.getBoundingClientRect();
+        const p = toSvg(r.left + r.width / 2, r.top + r.height / 2);
+        addElement(t, p.x - SYMBOLS[t].w / 2, p.y - SYMBOLS[t].h / 2);
+      });
+      it.addEventListener('dragstart', (ev) => ev.dataTransfer.setData('text/hmi-type', it.dataset.t));
+    });
+  }
+
+  wrap.addEventListener('dragover', (ev) => { if (edit()) ev.preventDefault(); });
+  wrap.addEventListener('drop', (ev) => {
+    const t = ev.dataTransfer.getData('text/hmi-type');
+    if (!t || !SYMBOLS[t]) return;
+    ev.preventDefault();
+    const p = toSvg(ev.clientX, ev.clientY);
+    addElement(t, p.x - SYMBOLS[t].w / 2, p.y - SYMBOLS[t].h / 2);
+  });
+
+  function addElement(type, x, y) {
+    const s = SYMBOLS[type];
+    pushUndo();
+    const pg = page();
+    const e = { id: uid('e'), type, x: snap(Math.max(0, Math.min(pg.width - s.w, x))), y: snap(Math.max(0, Math.min(pg.height - s.h, y))), w: s.w, h: s.h, rot: 0, p: defaults(type) };
+    if (s.back) pg.elements.unshift(e); else pg.elements.push(e);
+    st.sel = new Set([e.id]);
+    changed(true);
+    return e;
+  }
+
+  // ---------------- Undo ----------------
+  function snapshot() { return { pageId: st.pageId, json: JSON.stringify(page().elements) }; }
+  function pushUndo() { st.undo.push(snapshot()); if (st.undo.length > 100) st.undo.shift(); st.redo = []; }
+  function restore(from, to) {
+    const snap0 = from.pop();
+    if (!snap0) return;
+    const pg = S.project.pages.find((p) => p.id === snap0.pageId);
+    if (!pg) return;
+    if (st.pageId !== pg.id) showPage(pg.id);
+    to.push(snapshot());
+    pg.elements = JSON.parse(snap0.json);
+    st.sel = new Set([...st.sel].filter((id) => elById(id)));
+    changed(true);
+  }
+
+  function changed(full) {
+    setDirty(true);
+    if (full) renderCanvas(); else drawOverlay();
+    renderProps();
+  }
+
+  // ---------------- Koordinaten ----------------
+  function toSvg(cx, cy) {
+    const pt = svg.createSVGPoint();
+    pt.x = cx; pt.y = cy;
+    const m = svg.getScreenCTM();
+    return m ? pt.matrixTransform(m.inverse()) : { x: 0, y: 0 };
+  }
+
+  function bbox(e) {
+    if (SYMBOLS[e.type]?.isPipe) {
+      const xs = e.points.map((p) => p[0]);
+      const ys = e.points.map((p) => p[1]);
+      const w = (Number(e.p.width) || 8) / 2 + 4;
+      return { x: Math.min(...xs) - w, y: Math.min(...ys) - w, w: Math.max(...xs) - Math.min(...xs) + 2 * w, h: Math.max(...ys) - Math.min(...ys) + 2 * w };
+    }
+    const rot = ((Number(e.rot) || 0) * Math.PI) / 180;
+    const bw = Math.abs(e.w * Math.cos(rot)) + Math.abs(e.h * Math.sin(rot));
+    const bh = Math.abs(e.w * Math.sin(rot)) + Math.abs(e.h * Math.cos(rot));
+    return { x: e.x + e.w / 2 - bw / 2, y: e.y + e.h / 2 - bh / 2, w: bw, h: bh };
+  }
+
+  // ---------------- Overlay (Auswahl, Griffe) ----------------
+  function drawOverlay() {
+    const ov = svg.querySelector('.overlay');
+    if (!ov) return;
+    if (!edit()) { ov.innerHTML = ''; return; }
+    const hs = 10 / st.zoom;
+    let html = '';
+    const sel = [...st.sel].map(elById).filter(Boolean);
+    for (const e of sel) {
+      const b = bbox(e);
+      html += `<rect class="selbox" x="${b.x - 3}" y="${b.y - 3}" width="${b.w + 6}" height="${b.h + 6}" style="stroke-width:${1.5 / st.zoom}px"/>`;
+    }
+    if (sel.length === 1) {
+      const e = sel[0];
+      if (SYMBOLS[e.type].isPipe) {
+        e.points.forEach((p, i) => { html += `<rect class="handle vtx" data-h="v${i}" x="${p[0] - hs / 2}" y="${p[1] - hs / 2}" width="${hs}" height="${hs}"/>`; });
+      } else {
+        html += `<rect class="handle rs" data-h="rs" x="${e.x + e.w - hs / 2}" y="${e.y + e.h - hs / 2}" width="${hs}" height="${hs}"/>`;
+      }
+    }
+    if (st.draw) {
+      const pts = [...st.draw.points, st.draw.cursor].filter(Boolean);
+      html += `<polyline class="draw-prev" points="${pts.map((p) => p.join(',')).join(' ')}" style="stroke-width:${Math.max(4, 8)}px"/>`;
+      pts.forEach((p) => { html += `<circle class="draw-pt" cx="${p[0]}" cy="${p[1]}" r="${4 / st.zoom}"/>`; });
+    }
+    if (st.band) {
+      const b = st.band;
+      html += `<rect class="band" x="${Math.min(b.x0, b.x1)}" y="${Math.min(b.y0, b.y1)}" width="${Math.abs(b.x1 - b.x0)}" height="${Math.abs(b.y1 - b.y0)}"/>`;
+    }
+    ov.innerHTML = html;
+  }
+
+  // ---------------- Rohr zeichnen ----------------
+  function startDraw() {
+    st.sel.clear();
+    st.draw = { points: [], cursor: null };
+    hintEl.textContent = 'Rohr zeichnen: Klicken = Punkt setzen · Doppelklick/Enter = fertig · Esc = abbrechen · Shift = schräg';
+    hmiEl.classList.add('drawing');
+    renderProps();
+    drawOverlay();
+  }
+
+  function cancelDraw() {
+    st.draw = null;
+    hintEl.textContent = '';
+    hmiEl.classList.remove('drawing');
+  }
+
+  function drawPoint(p, ev) {
+    const pts = st.draw.points;
+    let x = snap(p.x);
+    let y = snap(p.y);
+    const last = pts[pts.length - 1];
+    if (last && !ev.shiftKey) {
+      if (Math.abs(x - last[0]) >= Math.abs(y - last[1])) y = last[1]; else x = last[0];
+    }
+    return [x, y];
+  }
+
+  function finishDraw() {
+    const pts = st.draw.points.filter((p, i, a) => i === 0 || p[0] !== a[i - 1][0] || p[1] !== a[i - 1][1]);
+    cancelDraw();
+    if (pts.length >= 2) {
+      pushUndo();
+      const prev = page().elements.filter((e) => e.type === 'pipe').pop();
+      const e = { id: uid('e'), type: 'pipe', x: 0, y: 0, w: 0, h: 0, rot: 0, points: pts, p: prev ? { ...prev.p } : defaults('pipe') };
+      // Rohre hinter Aggregate legen
+      const els = page().elements;
+      const idx = els.findIndex((x) => !SYMBOLS[x.type]?.back && x.type !== 'pipe');
+      if (idx < 0) els.push(e); else els.splice(idx, 0, e);
+      st.sel = new Set([e.id]);
+      changed(true);
+    } else drawOverlay();
+  }
+
+  // ---------------- Zeiger-Interaktion ----------------
+  svg.addEventListener('pointerdown', (ev) => {
+    if (ev.button > 0 && !st.draw) return;
+    const p = toSvg(ev.clientX, ev.clientY);
+    const gEl = ev.target.closest('.layer > .el');
+    const e = gEl ? elById(gEl.dataset.id) : null;
+
+    if (!edit()) {
+      if (!e) return;
+      const s = SYMBOLS[e.type];
+      if (s.momentary && s.momentary(e) && e.p.tag) {
+        writeTag(e.p.tag, true);
+        const up = () => { writeTag(e.p.tag, false); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+        window.addEventListener('pointerup', up);
+        window.addEventListener('pointercancel', up);
+      }
+      return;
+    }
+
+    if (st.draw) {
+      if (ev.button === 2) { finishDraw(); return; }
+      st.draw.points.push(drawPoint(p, ev));
+      drawOverlay();
+      return;
+    }
+
+    const h = ev.target.closest('.handle');
+    if (h) {
+      const e1 = elById([...st.sel][0]);
+      st.drag = { kind: h.dataset.h, e: e1, x0: p.x, y0: p.y, orig: JSON.parse(JSON.stringify(e1)), moved: false, before: snapshot() };
+      svg.setPointerCapture(ev.pointerId);
+      return;
+    }
+
+    if (e) {
+      if (ev.shiftKey || ev.ctrlKey || ev.metaKey) {
+        if (st.sel.has(e.id)) st.sel.delete(e.id); else st.sel.add(e.id);
+      } else if (!st.sel.has(e.id)) st.sel = new Set([e.id]);
+      const items = [...st.sel].map(elById).filter(Boolean).map((x) => ({ e: x, orig: JSON.parse(JSON.stringify(x)) }));
+      st.drag = { kind: 'move', items, x0: p.x, y0: p.y, moved: false, before: snapshot() };
+      svg.setPointerCapture(ev.pointerId);
+      drawOverlay();
+      renderProps();
+    } else {
+      if (!ev.shiftKey) st.sel.clear();
+      st.band = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+      svg.setPointerCapture(ev.pointerId);
+      drawOverlay();
+      renderProps();
+    }
+  });
+
+  svg.addEventListener('pointermove', (ev) => {
+    if (!edit()) return;
+    const p = toSvg(ev.clientX, ev.clientY);
+    if (st.draw) {
+      st.draw.cursor = st.draw.points.length ? drawPoint(p, ev) : [snap(p.x), snap(p.y)];
+      drawOverlay();
+      return;
+    }
+    if (st.band) {
+      st.band.x1 = p.x; st.band.y1 = p.y;
+      drawOverlay();
+      return;
+    }
+    const d = st.drag;
+    if (!d) return;
+    const dx = p.x - d.x0;
+    const dy = p.y - d.y0;
+    if (!d.moved && Math.hypot(dx, dy) < 3) return;
+    d.moved = true;
+    if (d.kind === 'move') {
+      const sdx = snap(dx);
+      const sdy = snap(dy);
+      for (const it of d.items) {
+        if (it.e.points) it.e.points = it.orig.points.map((q) => [q[0] + sdx, q[1] + sdy]);
+        else { it.e.x = it.orig.x + sdx; it.e.y = it.orig.y + sdy; }
+        const g = svg.querySelector(`.layer > [data-id="${it.e.id}"]`);
+        if (it.e.points) rerenderEl(it.e);
+        else if (g) g.setAttribute('transform', `translate(${it.e.x},${it.e.y})`);
+      }
+    } else if (d.kind === 'rs') {
+      d.e.w = Math.max(grid(), snap(d.orig.w + dx));
+      d.e.h = Math.max(grid(), snap(d.orig.h + dy));
+      if (ev.shiftKey) { const r = d.orig.h / d.orig.w; d.e.h = Math.max(grid(), snap(d.e.w * r)); }
+      rerenderEl(d.e);
+    } else if (d.kind.startsWith('v')) {
+      const i = Number(d.kind.slice(1));
+      d.e.points[i] = [snap(d.orig.points[i][0] + dx), snap(d.orig.points[i][1] + dy)];
+      rerenderEl(d.e);
+    }
+    drawOverlay();
+  });
+
+  const endPointer = () => {
+    if (st.band) {
+      const b = st.band;
+      const x0 = Math.min(b.x0, b.x1); const x1 = Math.max(b.x0, b.x1);
+      const y0 = Math.min(b.y0, b.y1); const y1 = Math.max(b.y0, b.y1);
+      if (x1 - x0 > 4 || y1 - y0 > 4) {
+        for (const e of page().elements) {
+          const bb = bbox(e);
+          if (bb.x >= x0 && bb.y >= y0 && bb.x + bb.w <= x1 && bb.y + bb.h <= y1) st.sel.add(e.id);
+        }
+      }
+      st.band = null;
+      drawOverlay();
+      renderProps();
+    }
+    const d = st.drag;
+    st.drag = null;
+    if (d && d.moved) {
+      st.undo.push(d.before); st.redo = [];
+      setDirty(true);
+      renderProps();
+      drawOverlay();
+    }
+  };
+  svg.addEventListener('pointerup', endPointer);
+  svg.addEventListener('pointercancel', endPointer);
+
+  svg.addEventListener('click', (ev) => {
+    if (edit()) return;
+    const gEl = ev.target.closest('.layer > .el');
+    if (!gEl) return;
+    const e = elById(gEl.dataset.id);
+    const s = e && SYMBOLS[e.type];
+    if (s && s.click && !(s.momentary && s.momentary(e))) s.click(e, ctx);
+  });
+
+  svg.addEventListener('dblclick', (ev) => {
+    if (!edit()) return;
+    if (st.draw) { st.draw.points.pop(); finishDraw(); return; }
+    const p = toSvg(ev.clientX, ev.clientY);
+    const h = ev.target.closest('.handle.vtx');
+    const e = elById([...st.sel][0]);
+    if (h && e && e.points.length > 2) {
+      pushUndo();
+      e.points.splice(Number(h.dataset.h.slice(1)), 1);
+      rerenderEl(e); changed(false);
+      return;
+    }
+    const gEl = ev.target.closest('.layer > .el-pipe');
+    if (gEl) {
+      const pe = elById(gEl.dataset.id);
+      // nächstes Segment finden und Punkt einfügen
+      let best = 0; let bd = Infinity;
+      for (let i = 0; i < pe.points.length - 1; i++) {
+        const d = segDist(p, pe.points[i], pe.points[i + 1]);
+        if (d < bd) { bd = d; best = i; }
+      }
+      pushUndo();
+      pe.points.splice(best + 1, 0, [snap(p.x), snap(p.y)]);
+      st.sel = new Set([pe.id]);
+      rerenderEl(pe); changed(false);
+    }
+  });
+
+  svg.addEventListener('contextmenu', (ev) => { if (edit()) ev.preventDefault(); });
+
+  function segDist(p, a, b) {
+    const dx = b[0] - a[0]; const dy = b[1] - a[1];
+    const l = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p.x - a[0]) * dx + (p.y - a[1]) * dy) / l));
+    return Math.hypot(p.x - (a[0] + t * dx), p.y - (a[1] + t * dy));
+  }
+
+  // ---------------- Tastatur ----------------
+  const onKey = (ev) => {
+    if (!edit() || !root.isConnected) return;
+    const inInput = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.querySelector('.modal-wrap');
+    const k = ev.key;
+    const mod = ev.ctrlKey || ev.metaKey;
+    if (mod && k.toLowerCase() === 's') { ev.preventDefault(); save(); return; }
+    if (inInput) return;
+    if (st.draw) {
+      if (k === 'Enter') finishDraw();
+      if (k === 'Escape') { cancelDraw(); drawOverlay(); }
+      return;
+    }
+    if (mod && k.toLowerCase() === 'z' && !ev.shiftKey) { ev.preventDefault(); restore(st.undo, st.redo); return; }
+    if (mod && (k.toLowerCase() === 'y' || (k.toLowerCase() === 'z' && ev.shiftKey))) { ev.preventDefault(); restore(st.redo, st.undo); return; }
+    if (mod && k.toLowerCase() === 'a') { ev.preventDefault(); st.sel = new Set(page().elements.map((e) => e.id)); drawOverlay(); renderProps(); return; }
+    if (!st.sel.size) return;
+    if (k === 'Delete' || k === 'Backspace') { ev.preventDefault(); removeSel(); return; }
+    if (k === 'Escape') { st.sel.clear(); drawOverlay(); renderProps(); return; }
+    if (mod && k.toLowerCase() === 'c') { st.clipboard = [...st.sel].map(elById).map((e) => JSON.parse(JSON.stringify(e))); return; }
+    if (mod && k.toLowerCase() === 'v' && st.clipboard) { ev.preventDefault(); paste(st.clipboard); return; }
+    if (mod && k.toLowerCase() === 'd') { ev.preventDefault(); paste([...st.sel].map(elById).map((e) => JSON.parse(JSON.stringify(e)))); return; }
+    const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (arrows[k]) {
+      ev.preventDefault();
+      pushUndo();
+      const step = ev.shiftKey ? 1 : grid();
+      const [dx, dy] = arrows[k].map((v) => v * step);
+      for (const e of [...st.sel].map(elById)) {
+        if (e.points) e.points = e.points.map((q) => [q[0] + dx, q[1] + dy]);
+        else { e.x += dx; e.y += dy; }
+        rerenderEl(e);
+      }
+      changed(false);
+    }
+  };
+  document.addEventListener('keydown', onKey);
+
+  function paste(items) {
+    pushUndo();
+    const off = grid() * 2;
+    const ids = [];
+    for (const src of items) {
+      const e = { ...JSON.parse(JSON.stringify(src)), id: uid('e') };
+      if (e.points) e.points = e.points.map((q) => [q[0] + off, q[1] + off]);
+      else { e.x += off; e.y += off; }
+      page().elements.push(e);
+      ids.push(e.id);
+    }
+    st.sel = new Set(ids);
+    st.clipboard = items.map((e) => { const c = JSON.parse(JSON.stringify(e)); if (c.points) c.points = c.points.map((q) => [q[0] + off, q[1] + off]); else { c.x += off; c.y += off; } return c; });
+    changed(true);
+  }
+
+  function removeSel() {
+    pushUndo();
+    page().elements = page().elements.filter((e) => !st.sel.has(e.id));
+    st.sel.clear();
+    changed(true);
+  }
+
+  function reorder(dir) {
+    pushUndo();
+    const els = page().elements;
+    const sel = els.filter((e) => st.sel.has(e.id));
+    const rest = els.filter((e) => !st.sel.has(e.id));
+    page().elements = dir > 0 ? [...rest, ...sel] : [...sel, ...rest];
+    changed(true);
+  }
+
+  function align(how) {
+    const sel = [...st.sel].map(elById).filter((e) => !e.points);
+    if (sel.length < 2) return;
+    pushUndo();
+    const bs = sel.map(bbox);
+    const minX = Math.min(...bs.map((b) => b.x)); const maxX = Math.max(...bs.map((b) => b.x + b.w));
+    const minY = Math.min(...bs.map((b) => b.y)); const maxY = Math.max(...bs.map((b) => b.y + b.h));
+    sel.forEach((e) => {
+      if (how === 'left') e.x = minX;
+      if (how === 'right') e.x = maxX - e.w;
+      if (how === 'top') e.y = minY;
+      if (how === 'bottom') e.y = maxY - e.h;
+      if (how === 'hc') e.x = Math.round((minX + maxX) / 2 - e.w / 2);
+      if (how === 'vc') e.y = Math.round((minY + maxY) / 2 - e.h / 2);
+    });
+    if (how === 'dh' || how === 'dv') {
+      const k = how === 'dh' ? 'x' : 'y';
+      const s = [...sel].sort((a, b) => a[k] - b[k]);
+      const first = s[0][k]; const last = s[s.length - 1][k];
+      s.forEach((e, i) => { e[k] = Math.round(first + ((last - first) * i) / (s.length - 1)); });
+    }
+    changed(true);
+  }
+
+  // ---------------- Eigenschaften ----------------
+  function field(d, val) {
+    const id = `f_${d.k}`;
+    const v = val ?? '';
+    let input;
+    switch (d.t) {
+      case 'tag': input = `<select id="${id}" data-k="${d.k}">${tagOptions(v)}</select>`; break;
+      case 'page': input = `<select id="${id}" data-k="${d.k}"><option value="">—</option>${S.project.pages.map((p) => `<option value="${p.id}" ${p.id === v ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`; break;
+      case 'sel': input = `<select id="${id}" data-k="${d.k}">${d.o.map(([o, l]) => `<option value="${esc(o)}" ${o === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`; break;
+      case 'bool': return `<label class="chk"><input type="checkbox" data-k="${d.k}" ${v ? 'checked' : ''}> ${esc(d.l)}</label>`;
+      case 'color': input = `<div class="colrow"><input type="color" data-k="${d.k}" value="${esc(/^#[0-9a-f]{6}$/i.test(v) ? v : '#000000')}"><input type="text" data-k="${d.k}" value="${esc(v)}"></div>`; break;
+      case 'num': input = `<input id="${id}" type="number" step="any" data-k="${d.k}" value="${esc(v)}">`; break;
+      case 'area': input = `<textarea id="${id}" rows="4" data-k="${d.k}">${esc(v)}</textarea>`; break;
+      case 'image': input = `<div class="colrow"><input type="text" data-k="${d.k}" value="${esc(String(v).startsWith('data:') ? '(eingebettete Datei)' : v)}" placeholder="https://… oder Datei"><button type="button" class="btn sm" data-upload="${d.k}">Datei…</button></div>`; break;
+      default: input = `<input id="${id}" type="text" data-k="${d.k}" value="${esc(v)}">`;
+    }
+    return `<label class="fld"><span>${esc(d.l)}</span>${input}</label>`;
+  }
+
+  function renderProps() {
+    if (!edit()) { propsEl.innerHTML = ''; return; }
+    const sel = [...st.sel].map(elById).filter(Boolean);
+    if (!sel.length) {
+      const pg = page();
+      propsEl.innerHTML = `<div class="ph">Seite „${esc(pg.name)}“</div>
+        <p class="muted">Symbol aus der Palette anklicken oder auf die Zeichenfläche ziehen. „Rohrleitung“ wählen, um Rohre per Klick zu zeichnen.</p>
+        <div class="kbd-help"><b>Tastatur</b><br>Entf – löschen · Strg+D – duplizieren<br>Strg+C/V – kopieren/einfügen · Pfeile – verschieben<br>Strg+Z/Y – rückgängig/wiederholen · Strg+S – speichern<br>Shift+Klick / Rahmen ziehen – Mehrfachauswahl<br>Doppelklick auf Rohr – Knick einfügen · auf Punkt – Punkt löschen</div>
+        <div class="stats">${pg.elements.length} Elemente · ${pg.width}×${pg.height} px</div>`;
+      return;
+    }
+    if (sel.length > 1) {
+      propsEl.innerHTML = `<div class="ph">${sel.length} Elemente ausgewählt</div>
+        <div class="btngrid">
+          <button class="btn sm" data-al="left">⇤ Links</button><button class="btn sm" data-al="hc">↔ Mitte</button><button class="btn sm" data-al="right">Rechts ⇥</button>
+          <button class="btn sm" data-al="top">⤒ Oben</button><button class="btn sm" data-al="vc">↕ Mitte</button><button class="btn sm" data-al="bottom">Unten ⤓</button>
+          <button class="btn sm" data-al="dh">Horiz. verteilen</button><button class="btn sm" data-al="dv">Vert. verteilen</button>
+        </div>
+        <div class="btnrow"><button class="btn sm" data-op="front">Nach vorne</button><button class="btn sm" data-op="back">Nach hinten</button><button class="btn sm danger" data-op="del">Löschen</button></div>`;
+      propsEl.querySelectorAll('[data-al]').forEach((b) => b.addEventListener('click', () => align(b.dataset.al)));
+      bindOps();
+      return;
+    }
+    const e = sel[0];
+    const s = SYMBOLS[e.type];
+    const geo = s.isPipe ? `<div class="muted">${e.points.length} Punkte · Punkte mit Griffen verschieben</div>` : `<div class="geo">
+      <label class="fld"><span>X</span><input type="number" data-g="x" value="${e.x}"></label><label class="fld"><span>Y</span><input type="number" data-g="y" value="${e.y}"></label>
+      <label class="fld"><span>Breite</span><input type="number" data-g="w" value="${e.w}"></label><label class="fld"><span>Höhe</span><input type="number" data-g="h" value="${e.h}"></label>
+      <label class="fld"><span>Drehung °</span><select data-g="rot">${[0, 90, 180, 270].map((r) => `<option ${Number(e.rot) === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label></div>`;
+    propsEl.innerHTML = `<div class="ph">${esc(s.name)}</div>
+      <div class="btnrow"><button class="btn sm" data-op="dup">Duplizieren</button><button class="btn sm" data-op="front">Vorne</button><button class="btn sm" data-op="back">Hinten</button><button class="btn sm danger" data-op="del">Löschen</button></div>
+      ${geo}<div class="psec">Eigenschaften</div>${s.props.map((d) => field(d, e.p[d.k])).join('')}
+      <div class="psec">Sichtbarkeit</div>${COMMON_PROPS.map((d) => field(d, e.p[d.k])).join('')}`;
+    propsEl.querySelectorAll('[data-g]').forEach((inp) => inp.addEventListener('change', () => {
+      pushUndo();
+      const k = inp.dataset.g;
+      e[k] = Number(inp.value) || 0;
+      if (k === 'w' || k === 'h') e[k] = Math.max(4, e[k]);
+      rerenderEl(e); changed(false);
+    }));
+    propsEl.querySelectorAll('[data-k]').forEach((inp) => {
+      const evName = inp.type === 'color' ? 'input' : 'change';
+      inp.addEventListener(evName, () => {
+        const k = inp.dataset.k;
+        const d = [...s.props, ...COMMON_PROPS].find((x) => x.k === k);
+        if (d.t === 'image' && inp.value === '(eingebettete Datei)') return;
+        if (evName === 'change') pushUndo();
+        e.p[k] = d.t === 'bool' ? inp.checked : d.t === 'num' ? (inp.value === '' ? '' : Number(inp.value)) : inp.value;
+        if (d.t === 'color') propsEl.querySelectorAll(`[data-k="${k}"]`).forEach((o) => { if (o !== inp) o.value = inp.value; });
+        rerenderEl(e);
+        setDirty(true);
+        drawOverlay();
+      });
+    });
+    propsEl.querySelectorAll('[data-upload]').forEach((b) => b.addEventListener('click', async () => {
+      const f = await pickFile('image/*');
+      if (!f) return;
+      if (f.size > 3e6) return toast('Bild zu groß (max. 3 MB)', 'err');
+      pushUndo();
+      e.p[b.dataset.upload] = await readFile(f, true);
+      rerenderEl(e); changed(false);
+    }));
+    bindOps(e);
+  }
+
+  function bindOps(e) {
+    propsEl.querySelectorAll('[data-op]').forEach((b) => b.addEventListener('click', () => {
+      const op = b.dataset.op;
+      if (op === 'del') removeSel();
+      if (op === 'dup') paste([JSON.parse(JSON.stringify(e))]);
+      if (op === 'front') reorder(1);
+      if (op === 'back') reorder(-1);
+    }));
+  }
+
+  // ---------------- Seiten-Dialog ----------------
+  async function pagesDialog() {
+    const pg = page();
+    const res = await modal({
+      title: 'Seiten verwalten',
+      wide: true,
+      body: `<div class="psec">Aktuelle Seite</div>
+        <div class="grid2">
+          <label class="fld"><span>Name</span><input name="name" value="${esc(pg.name)}"></label>
+          <label class="fld"><span>Hintergrundfarbe</span><input name="bg" type="color" value="${esc(pg.background || '#1b2330')}"></label>
+          <label class="fld"><span>Breite (px)</span><input name="width" type="number" value="${pg.width}"></label>
+          <label class="fld"><span>Höhe (px)</span><input name="height" type="number" value="${pg.height}"></label>
+          <label class="fld"><span>Rastergröße</span><input name="grid" type="number" value="${pg.grid || 10}"></label>
+          <label class="chk"><input name="start" type="checkbox" ${S.project.settings.startPage === pg.id ? 'checked' : ''}> Startseite</label>
+        </div>
+        <div class="btnrow"><button type="button" class="btn sm" data-v="add">+ Neue Seite</button><button type="button" class="btn sm" data-v="copy">Seite duplizieren</button>
+        <button type="button" class="btn sm" data-v="left">◀ Nach links</button><button type="button" class="btn sm" data-v="right">Nach rechts ▶</button>
+        <button type="button" class="btn sm danger" data-v="del">Seite löschen</button></div>`,
+      buttons: [['Abbrechen', null], ['Übernehmen', 'ok', 'primary']],
+      onOk: (f) => ({ name: f.name.value, bg: f.bg.value, width: Number(f.width.value), height: Number(f.height.value), grid: Number(f.grid.value), start: f.start.checked }),
+    });
+    if (!res) return;
+    const pages = S.project.pages;
+    const i = pages.indexOf(pg);
+    if (typeof res === 'object') {
+      pg.name = res.name || pg.name; pg.background = res.bg;
+      pg.width = Math.max(200, res.width || 1600); pg.height = Math.max(200, res.height || 900); pg.grid = Math.max(1, res.grid || 10);
+      if (res.start) S.project.settings.startPage = pg.id;
+    } else if (res === 'add' || res === 'copy') {
+      const np = res === 'copy' ? { ...JSON.parse(JSON.stringify(pg)), id: uid('p_'), name: `${pg.name} (Kopie)` } : { id: uid('p_'), name: `Seite ${pages.length + 1}`, width: pg.width, height: pg.height, background: pg.background, grid: pg.grid, elements: [] };
+      if (res === 'copy') np.elements.forEach((e) => { e.id = uid('e'); });
+      pages.splice(i + 1, 0, np);
+      st.pageId = np.id;
+    } else if (res === 'del') {
+      if (pages.length < 2) return toast('Die letzte Seite kann nicht gelöscht werden', 'err');
+      if (!(await confirmDlg(`Seite „${pg.name}“ mit ${pg.elements.length} Elementen löschen?`, 'Löschen'))) return;
+      pages.splice(i, 1);
+      st.pageId = pages[Math.max(0, i - 1)].id;
+      if (S.project.settings.startPage === pg.id) S.project.settings.startPage = pages[0].id;
+    } else if (res === 'left' && i > 0) { pages.splice(i, 1); pages.splice(i - 1, 0, pg); }
+    else if (res === 'right' && i < pages.length - 1) { pages.splice(i, 1); pages.splice(i + 1, 0, pg); }
+    setDirty(true);
+    st.fit = true;
+    showPage(st.pageId);
+  }
+
+  async function save() {
+    try { await saveProject('Projekt gespeichert'); } catch (e) { toast(`Speichern fehlgeschlagen: ${e.message}`, 'err'); }
+  }
+
+  // ---------------- Werkzeugleiste ----------------
+  root.querySelector('.hmi-bar').addEventListener('click', (ev) => {
+    const a = ev.target.closest('[data-a]')?.dataset.a;
+    if (!a) return;
+    if (a === 'mode') setMode(edit() ? 'run' : 'edit');
+    if (a === 'undo') restore(st.undo, st.redo);
+    if (a === 'redo') restore(st.redo, st.undo);
+    if (a === 'zin') { st.fit = false; st.zoom = Math.min(4, st.zoom * 1.25); applyZoom(); drawOverlay(); }
+    if (a === 'zout') { st.fit = false; st.zoom = Math.max(0.1, st.zoom / 1.25); applyZoom(); drawOverlay(); }
+    if (a === 'zfit') { st.fit = !st.fit; if (!st.fit) st.zoom = 1; applyZoom(); drawOverlay(); }
+    if (a === 'grid') { st.showGrid = !st.showGrid; renderCanvas(); }
+    if (a === 'pages') pagesDialog();
+    if (a === 'save') save();
+  });
+
+  wrap.addEventListener('wheel', (ev) => {
+    if (!edit() || !(ev.ctrlKey || ev.metaKey)) return;
+    ev.preventDefault();
+    st.fit = false;
+    st.zoom = Math.max(0.1, Math.min(4, st.zoom * (ev.deltaY < 0 ? 1.1 : 1 / 1.1)));
+    applyZoom(); drawOverlay();
+  }, { passive: false });
+
+  const ro = new ResizeObserver(() => { if (edit() && st.fit) { applyZoom(); drawOverlay(); } });
+  ro.observe(wrap);
+
+  // ---------------- Live-Abos ----------------
+  const offs = [
+    on('values', updateValues),
+    on('alarms', updateValues),
+    on('project', () => { if (!S.project.pages.find((p) => p.id === st.pageId)) st.pageId = S.project.settings.startPage; renderTabs(); renderCanvas(); renderProps(); }),
+  ];
+  // Trends regelmäßig neu zeichnen (Zeitachse läuft weiter)
+  const trendTimer = setInterval(() => { if (page().elements.some((e) => e.type === 'trend')) updateValues(); }, 2000);
+
+  setMode(opts.edit ? 'edit' : 'run');
+
+  return {
+    destroy() {
+      offs.forEach((f) => f());
+      clearInterval(trendTimer);
+      ro.disconnect();
+      document.removeEventListener('keydown', onKey);
+    },
+    showPage,
+  };
+}

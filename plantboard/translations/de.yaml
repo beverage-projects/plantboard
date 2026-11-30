@@ -1,0 +1,15 @@
+configuration:
+  log_level:
+    name: Log-Level
+    description: Ausführlichkeit der Protokollausgabe.
+  simulator:
+    name: Simulator
+    description: Startet eine simulierte Heizungsanlage als Modbus-TCP-Server auf 127.0.0.1:5020 (für Demo und Tests).
+  publish_to_ha:
+    name: Werte an Home Assistant übergeben
+    description: Markierte Variablen als sensor./binary_sensor.-Entitäten in Home Assistant bereitstellen.
+  ha_entity_prefix:
+    name: Präfix für Entitäten
+    description: "Beispiel: plantboard → sensor.plantboard_kessel_t"
+network:
+  8099/tcp: Direktzugriff ohne Anmeldung (z. B. Wandtablet)

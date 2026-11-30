@@ -1,0 +1,100 @@
+# Plantboard
+
+Prozessvisualisierung (HMI/SCADA) direkt in Home Assistant. Anlagen wie Heizungen, Lüftungen oder Wasseraufbereitungen werden grafisch dargestellt: Behälter mit Füllstand, Pufferspeicher mit Temperaturschichtung, Pumpen und Lüfter mit drehendem Laufrad, Ventile und 3-Wege-Mischer, Rohrleitungen mit animiertem Durchfluss und temperaturabhängiger Farbe, Messwerte, Trends, Alarme und Bedienelemente.
+
+Die Prozessdaten kommen über **Modbus TCP** von SPS, Reglern, Gateways oder Zählern.
+
+## Erste Schritte
+
+1. App starten und **„In Seitenleiste anzeigen“** aktivieren (oder „Web-UI öffnen“).
+2. Beim ersten Start wird die **Demo-Heizzentrale** geladen. Sie läuft gegen den eingebauten Simulator (Option `simulator`), du siehst also sofort Live-Daten.
+3. Unter **Verbindungen** deine Modbus-TCP-Geräte anlegen (IP, Port, Unit-ID, Abfragezyklus) und mit „Verbindung testen“ prüfen.
+4. Unter **Variablen** die Register anlegen – einzeln, als Serie oder per CSV-Import. Mit dem **Register-Monitor** kannst du vorher Rohwerte lesen und direkt „Als Variable…“ übernehmen.
+5. Unter **Anlage → ✎ Bearbeiten** das Anlagenbild zeichnen und Symbole mit Variablen verknüpfen. **Speichern** nicht vergessen (Strg+S).
+
+## Verbindungen
+
+| Feld | Bedeutung |
+|---|---|
+| IP / Port | Modbus-TCP-Server, Standard-Port 502 |
+| Unit-ID | Slave-Adresse (bei Gateways auf RTU wichtig, sonst meist 1 oder 255) |
+| Abfragezyklus | Zeit zwischen zwei Lesezyklen in ms |
+| Adressen 1-basiert | Wenn die Doku des Geräts bei 1 zu zählen beginnt (Register 1 = Protokolladresse 0) |
+| FC16 erzwingen | Manche Geräte akzeptieren kein FC6 – dann Einzelregister mit FC16 schreiben |
+| Keine Blockabfrage | Jede Variable einzeln lesen (für Geräte mit Lücken im Adressraum) |
+
+Benachbarte Variablen werden automatisch zu **Blockabfragen** (bis 120 Register / 1960 Bits) zusammengefasst. Liefert ein Block einen Modbus-Exception-Fehler (z. B. „Illegal Data Address“ wegen einer Lücke), liest die App diesen Block automatisch einzeln weiter.
+
+Verbindungsabbrüche werden mit steigendem Abstand (bis 30 s) neu aufgebaut. Werte ohne gültige Verbindung werden als `###` (Qualität „bad“) angezeigt.
+
+## Variablen (Tags)
+
+| Bereich | Funktionscodes | Zugriff |
+|---|---|---|
+| Coil | FC1 lesen, FC5/FC15 schreiben | Bit, R/W |
+| Discrete Input | FC2 | Bit, nur lesen |
+| Holding Register | FC3 lesen, FC6/FC16 schreiben | R/W |
+| Input Register | FC4 | nur lesen |
+
+**Datentypen:** BOOL (bei Registern als Bit 0–15, schreiben per Read-Modify-Write), INT16, UINT16, INT32, UINT32, FLOAT32, INT64, UINT64, FLOAT64, STRING.
+
+**Byte-/Wortreihenfolge** für 32/64-Bit-Werte: `ABCD` (Big Endian, Standard), `CDAB` (Wörter getauscht – häufig bei Siemens/Schneider-Geräten mit FLOAT), `BADC`, `DCBA`. Der Register-Monitor zeigt FLOAT32 in ABCD und CDAB nebeneinander – so findest du schnell die richtige Einstellung.
+
+**Umrechnung:** `Wert = Rohwert × Faktor + Offset` (z. B. Faktor 0,1 für Temperaturen in Zehntelgrad). Beim Schreiben wird zurückgerechnet. Min/Max begrenzen Schreibwerte.
+
+**Alarme:** obere/untere Grenze für Zahlen, „Alarm wenn EIN“ für Störmeldungen. Anstehende Alarme erscheinen als Banner und unter **Alarme** (quittierpflichtig).
+
+**CSV-Format** (Semikolon, erste Zeile Spaltennamen):
+`name;description;connection;area;address;unitId;dataType;wordOrder;bitIndex;scale;offset;unit;decimals;writable;min;max;alarmHigh;alarmLow;alarmOn;publishHa`
+`area` = `coil` | `discrete` | `holding` | `input`. Am einfachsten exportierst du eine vorhandene Liste und bearbeitest sie in Excel.
+
+## Editor
+
+- Symbol in der Palette anklicken (wird mittig eingefügt) oder auf die Zeichenfläche ziehen.
+- **Rohrleitung:** Palette → „Rohrleitung“, dann Punkte per Klick setzen. Segmente rasten waagerecht/senkrecht ein (Shift = schräg). Doppelklick oder Enter beendet, Esc bricht ab. Doppelklick auf ein Rohr fügt einen Knick ein, Doppelklick auf einen Punkt löscht ihn.
+- Rohre: Farbe fest oder **nach Temperatur** (blau → violett → rot), **Durchfluss-Animation** gekoppelt an eine Variable (z. B. „Pumpe läuft“ oder Durchfluss > Schwelle), Richtung umkehrbar.
+- Mehrfachauswahl mit Shift+Klick oder Rahmen ziehen, dann ausrichten/verteilen.
+- Tastatur: Entf, Strg+D (duplizieren), Strg+C/V, Pfeiltasten (Shift = 1 px), Strg+Z/Y, Strg+S, Strg+Mausrad = Zoom.
+- Mehrere Seiten (z. B. Übersicht, Heizkreise, Trends) über **Seiten…**; Seitenwechsel per Schaltfläche mit Aktion „Seite wechseln“.
+- Jedes Symbol kann über „Nur sichtbar wenn Variable EIN“ ein-/ausgeblendet werden.
+
+### Symbole
+
+Rohrleitung · Behälter (Füllstand) · Pufferspeicher (3 Temperaturen, Schichtung) · Heizkessel (Flamme, Modulation) · Wärmepumpe · Solarkollektor · Pumpe · Lüfter · Ventil · 3-Wege-Mischer · Wärmetauscher · Heizkörper/Verbraucher · Fühler (TI/PI/FI …) · Wertanzeige · Zustandstext (Wert → Text/Farbe) · Balkenanzeige · Rundinstrument · Meldeleuchte · Trendkurve · Schaltfläche (Umschalten, Wert schreiben, Tippbetrieb, Seite wechseln) · Sollwert-Eingabe · Text · Rahmen · Bild
+
+Pumpen, Lüfter, Ventile, Kessel und Wärmepumpen zeigen **Betrieb** (grün, animiert), **Stillstand** (grau) und **Störung** (rot blinkend). Ist eine Befehlsvariable hinterlegt, schaltet ein Klick in der Laufzeitansicht um (optional mit Sicherheitsabfrage).
+
+## Wandtablet / Vollbild
+
+`…?kiosk=1` blendet alle Menüs aus, `&page=Name` wählt die Startseite. Über Home Assistant (Ingress) ist der Zugriff durch die HA-Anmeldung geschützt.
+
+Optional kann in der App-Konfiguration unter **Netzwerk** der Port 8099 freigegeben werden (Direktzugriff `http://<HA-IP>:8099/?kiosk=1`). **Achtung:** Dieser Zugang hat keine Anmeldung – jeder im Netz kann dann auch Werte schreiben. Nur im vertrauenswürdigen Netz verwenden.
+
+## Werte in Home Assistant nutzen
+
+Option `publish_to_ha: true` aktivieren und bei den gewünschten Variablen „In Home Assistant als Entität bereitstellen“ anhaken. Die Werte erscheinen als `sensor.<präfix>_<name>` bzw. `binary_sensor.<präfix>_<name>` und können in Automationen, Dashboards und der Historie verwendet werden. (Die Entitäten werden über die REST-API gesetzt und haben keine Unique-ID; nach einem HA-Neustart erscheinen sie mit dem nächsten Wertwechsel wieder.)
+
+## Simulator (Demo-Heizzentrale)
+
+Modbus-TCP-Server auf `127.0.0.1:5020`, Unit-ID 1. Abschalten mit `simulator: false`.
+
+| Bereich | Adresse | Bedeutung |
+|---|---|---|
+| Coil | 0–6 | Anlage EIN, Freigaben P1–P4, Störung quittieren, Ventil V1 |
+| Discrete Input | 0–8 | Brenner EIN, P1–P4 läuft, V1 offen, Sammelstörung, Störung Brenner |
+| Holding | 0–4 | Soll Kessel / HK1 / HK2 / WW (×0,1 °C), Betriebsart |
+| Holding | 5 | 1 = Brennerstörung simulieren |
+| Holding | 10–11 | Kesselleistung FLOAT32 (kW) |
+| Input | 0–13 | Temperaturen ×0,1 °C (Kessel, Außen, Puffer o/m/u, HK1/HK2 VL/RL, WW, Abgas), Mischer %, Modulation % |
+| Input | 20–25 | Durchfluss HK1/HK2, Wärmeleistung (FLOAT32) |
+| Input | 26–29 | Betriebsminuten, Brennerstarts (UINT32) |
+
+## Testphase & Lizenz
+
+Die App läuft 30 Tage mit vollem Funktionsumfang. Danach ist ein Lizenzschlüssel (Jahresabo) nötig: **Projekt → Lizenz → Schlüssel eingeben**. Der Schlüssel wird offline geprüft – die Anlage muss nicht am Internet hängen. Ist Internet vorhanden, holt die App nach einer Abo-Verlängerung den neuen Schlüssel automatisch.
+
+Ohne gültige Lizenz bleiben Projekt, Editor und Simulator nutzbar; nur Verbindungen zu echten Geräten werden pausiert. Nach Ablauf eines Abos gibt es 14 Tage Kulanz.
+
+## Daten & Sicherung
+
+Das Projekt liegt in `/data/project.json` (vorherige Version: `project.backup.json`) und ist in Home-Assistant-Backups enthalten. Unter **Projekt** kannst du es zusätzlich als JSON exportieren/importieren. Trendverläufe (2 h) und das Meldeprotokoll werden nur im Speicher gehalten.

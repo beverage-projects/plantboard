@@ -1,0 +1,65 @@
+# Baut bei jedem Release-Tag (z. B. v1.1.0) fertige Images für amd64 und aarch64
+# und lädt sie nach ghcr.io. Home Assistant lädt dann das fertige Image statt lokal zu bauen.
+name: Build App-Images
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+          - arch: aarch64
+            platform: linux/arm64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Version aus config.yaml lesen
+        id: v
+        run: echo "version=$(grep -E '^version:' plantboard/config.yaml | sed -E 's/version: *\"?([^\"]+)\"?/\1/')" >> "$GITHUB_OUTPUT"
+
+      - name: Code bündeln und minimieren
+        run: |
+          cd plantboard
+          npx --yes esbuild@0.24.0 server/server.js --bundle --platform=node --target=node18 --minify --legal-comments=none --outfile=/tmp/server.js
+          npx --yes esbuild@0.24.0 www/js/app.js --bundle --format=esm --minify --legal-comments=none --outfile=/tmp/app.js
+          npx --yes esbuild@0.24.0 www/css/app.css --minify --outfile=/tmp/app.css
+          rm -rf server/*.js www/js/*.js
+          cp /tmp/server.js server/server.js
+          cp /tmp/app.js www/js/app.js
+          cp /tmp/app.css www/css/app.css
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: plantboard
+          platforms: ${{ matrix.platform }}
+          push: true
+          build-args: BUILD_FROM=ghcr.io/home-assistant/${{ matrix.arch }}-base:latest
+          tags: ghcr.io/${{ github.repository_owner }}/${{ matrix.arch }}-plantboard:${{ steps.v.outputs.version }}
+          labels: |
+            io.hass.type=addon
+            io.hass.version=${{ steps.v.outputs.version }}
+            io.hass.arch=${{ matrix.arch }}
+            io.hass.name=Plantboard
