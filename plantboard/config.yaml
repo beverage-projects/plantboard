@@ -2,7 +2,7 @@ name: Plantboard
 version: "1.2.0"
 slug: plantboard
 # Für den Verkauf: Zeile aktivieren, damit HA das fertige Image lädt (siehe VERKAUF.md)
-# image: ghcr.io/beverage-projects/{arch}-plantboard
+image: ghcr.io/beverage-projects/{arch}-plantboard
 description: >-
   Prozessvisualisierung für Home Assistant by Beverage Projects: Behälter, Pumpen,
   Ventile, animierte Durchflüsse, Temperaturen, Trends und Alarme – mit grafischem Editor (Modbus TCP).
