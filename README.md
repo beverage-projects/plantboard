@@ -5,6 +5,11 @@ Prozessvisualisierung (HMI) für Home Assistant mit Modbus TCP: Anlagenbilder mi
 **30 Tage kostenlos testen**, danach Jahresabo – Lizenz und Preise: https://plantboard.beverage-projects.com · Lizenz: siehe [LICENSE](LICENSE)
 
 ## Installation
+**Ein Klick:** Button anklicken, dein Home Assistant öffnet sich mit dem Repository-Dialog.
+
+[![Repository in Home Assistant hinzufügen](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbeverage-projects%2Fplantboard)
+
+Danach im App-Store „Plantboard“ suchen → Installieren → Starten → „In Seitenleiste anzeigen“.
 
 **Variante A – als lokale App (ohne GitHub)**
 
