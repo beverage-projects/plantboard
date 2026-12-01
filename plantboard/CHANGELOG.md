@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0 – Öffentliche Beta
+- Kostenlose Beta: 90 Tage voller Funktionsumfang ohne Schlüssel, Hinweis „Beta“ und Knopf „Feedback geben“
+- Vorlagen für Fehlermeldungen, Wünsche und Gerätelisten auf GitHub
+- Kauflizenz: Plantboard wird einmalig gekauft und ist danach unbefristet nutzbar – kein Abo mehr
+- Lizenzanzeige zeigt „unbefristet“ statt eines Ablaufdatums
+
 ## 1.2.0
 - Neuer Name: **Plantboard** – Prozessvisualisierung für Home Assistant, by Beverage Projects (vorher „HMI Modbus“)
 - Lizenzschlüssel beginnen jetzt mit „PB1.“

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Frage per E-Mail
+    url: mailto:plantboard@beverage-projects.com
+    about: Fragen, die nicht öffentlich sein sollen

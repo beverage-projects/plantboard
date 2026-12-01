@@ -1,0 +1,16 @@
+name: Idee oder Wunsch
+description: Eine Funktion, ein Symbol oder ein Protokoll vorschlagen
+title: "[Wunsch] "
+labels: ["wunsch", "beta"]
+body:
+  - type: textarea
+    id: wunsch
+    attributes:
+      label: Was wünschst du dir?
+    validations:
+      required: true
+  - type: textarea
+    id: wozu
+    attributes:
+      label: Wofür brauchst du es?
+      description: Deine Anlage oder dein Anwendungsfall hilft beim Einordnen

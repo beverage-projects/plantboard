@@ -1,16 +1,19 @@
 'use strict';
 /**
  * Lizenzverwaltung: 30-Tage-Testphase, offline prüfbare Lizenzschlüssel (Ed25519),
- * Jahresabo mit Kulanzzeit und optionaler automatischer Verlängerung über einen Lizenzserver.
+ * Kauflizenz (unbefristet, exp = 0). Befristete Schlüssel (z. B. Beta) mit Kulanzzeit bleiben möglich.
  *
  * Schlüsselformat:  PB1.<payload base64url>.<signatur base64url>
  * Payload (JSON):   { v:1, p:'plantboard', lid, name, email, plan, iat, exp, inst? }
+ *                    exp = 0 → Kauflizenz ohne Ablauf
  */
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { EventEmitter } = require('events');
 const P = require('./product');
+const E = require('./edition');
+const TRIAL_DAYS = E.beta ? E.trialDays : P.trialDays;
 const log = require('./log');
 
 const DAY = 864e5;
@@ -75,16 +78,19 @@ class LicenseManager extends EventEmitter {
   state() {
     const now = Date.now();
     const graceMs = P.graceDays * DAY;
-    const base = { installId: this.data.installId, buyUrl: P.buyUrl, trialDays: P.trialDays, graceDays: P.graceDays, onlineRefresh: !!P.licenseServer };
+    const base = { installId: this.data.installId, buyUrl: P.buyUrl, trialDays: TRIAL_DAYS, beta: !!E.beta, feedbackUrl: E.feedbackUrl, graceDays: P.graceDays, onlineRefresh: !!P.licenseServer };
     const lic = this.lic && (!this.lic.inst || this.lic.inst === this.data.installId) ? this.lic : null;
     const license = lic ? { lid: lic.lid, name: lic.name, email: lic.email, plan: lic.plan, exp: lic.exp, iat: lic.iat } : null;
+    if (lic && !lic.exp) {
+      return { ...base, status: 'licensed', license, lifetime: true, until: null, daysLeft: null };
+    }
     if (lic && now <= lic.exp) {
       return { ...base, status: 'licensed', license, until: lic.exp, daysLeft: Math.ceil((lic.exp - now) / DAY) };
     }
     if (lic && now <= lic.exp + graceMs) {
       return { ...base, status: 'grace', license, until: lic.exp + graceMs, daysLeft: Math.ceil((lic.exp + graceMs - now) / DAY) };
     }
-    const trialEnd = this.data.trialStart + P.trialDays * DAY;
+    const trialEnd = this.data.trialStart + TRIAL_DAYS * DAY;
     if (now < trialEnd) {
       return { ...base, status: 'trial', license, until: trialEnd, daysLeft: Math.ceil((trialEnd - now) / DAY) };
     }
@@ -98,11 +104,11 @@ class LicenseManager extends EventEmitter {
   activate(raw) {
     const lic = parseKey(raw);
     if (lic.inst && lic.inst !== this.data.installId) throw new Error('Dieser Schlüssel ist an eine andere Installation gebunden');
-    if (lic.exp + P.graceDays * DAY < Date.now()) throw new Error(`Schlüssel ist am ${new Date(lic.exp).toLocaleDateString('de-DE')} abgelaufen – bitte Abo verlängern`);
+    if (lic.exp && lic.exp + P.graceDays * DAY < Date.now()) throw new Error(`Schlüssel ist am ${new Date(lic.exp).toLocaleDateString('de-DE')} abgelaufen`);
     this.lic = lic;
     this.data.key = lic.key;
     this.save();
-    log.info(`Lizenz aktiviert: ${lic.name || lic.email} (${lic.plan}), gültig bis ${new Date(lic.exp).toISOString().slice(0, 10)}`);
+    log.info(`Lizenz aktiviert: ${lic.name || lic.email} (${lic.plan}), ${lic.exp ? `gültig bis ${new Date(lic.exp).toISOString().slice(0, 10)}` : 'unbefristet'}`);
     this.check(true);
     return this.state();
   }
@@ -127,7 +133,7 @@ class LicenseManager extends EventEmitter {
 
   /** Neuen Schlüssel (Verlängerung) vom Lizenzserver holen */
   async refresh() {
-    if (!P.licenseServer || !this.lic) return { ok: false, message: 'Kein Lizenzserver konfiguriert oder keine Lizenz' };
+    if (!P.licenseServer || !this.lic || !this.lic.exp) return { ok: false, message: 'Kein Lizenzserver konfiguriert oder keine Lizenz' };
     const url = `${P.licenseServer.replace(/\/$/, '')}/refresh?lid=${encodeURIComponent(this.lic.lid)}&inst=${encodeURIComponent(this.data.installId)}`;
     try {
       const ctl = new AbortController();
@@ -138,9 +144,9 @@ class LicenseManager extends EventEmitter {
       const j = await r.json();
       if (!j.key) return { ok: false, message: 'Kein Schlüssel erhalten' };
       const nl = parseKey(j.key);
-      if (nl.exp > this.lic.exp) {
+      if (!nl.exp || nl.exp > this.lic.exp) {
         this.activate(j.key);
-        return { ok: true, message: `Lizenz verlängert bis ${new Date(nl.exp).toLocaleDateString('de-DE')}` };
+        return { ok: true, message: nl.exp ? `Lizenz verlängert bis ${new Date(nl.exp).toLocaleDateString('de-DE')}` : 'Lizenz unbefristet aktiviert' };
       }
       return { ok: true, message: 'Lizenz ist aktuell' };
     } catch (e) {

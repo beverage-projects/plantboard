@@ -95,14 +95,16 @@ function updateLicense() {
   const bar = document.querySelector('.licbar');
   if (!l) return;
   const date = new Date(l.until).toLocaleDateString('de-DE');
-  const buy = `<a class="btn sm primary" href="${l.buyUrl}" target="_blank" rel="noopener">Lizenz kaufen</a><button class="btn sm" data-key>Schlüssel eingeben</button>`;
+  const buy = l.beta
+    ? `<a class="btn sm primary" href="${l.feedbackUrl}" target="_blank" rel="noopener">Feedback geben</a><button class="btn sm" data-key>Schlüssel eingeben</button>`
+    : `<a class="btn sm primary" href="${l.buyUrl}" target="_blank" rel="noopener">Lizenz kaufen</a><button class="btn sm" data-key>Schlüssel eingeben</button>`;
   badge.hidden = l.status === 'licensed';
   badge.className = `licbadge ${l.status === 'trial' && l.daysLeft > 7 ? '' : 'warn'}`;
-  badge.textContent = l.status === 'trial' ? `Testversion · noch ${l.daysLeft} ${l.daysLeft === 1 ? 'Tag' : 'Tage'}` : l.status === 'grace' ? `Lizenz abgelaufen · noch ${l.daysLeft} T` : l.status === 'expired' ? 'Testphase abgelaufen' : '';
+  badge.textContent = l.status === 'trial' ? `${l.beta ? 'Beta' : 'Testversion'} · noch ${l.daysLeft} ${l.daysLeft === 1 ? 'Tag' : 'Tage'}` : l.status === 'grace' ? `Lizenz abgelaufen · noch ${l.daysLeft} T` : l.status === 'expired' ? 'Testphase abgelaufen' : '';
   let msg = '';
-  if (l.status === 'expired') msg = `<b>${l.license ? 'Deine Lizenz ist abgelaufen.' : 'Die 30-tägige Testphase ist abgelaufen.'}</b> Verbindungen zu echten Geräten sind gestoppt – Editor und Simulator funktionieren weiter.`;
-  else if (l.status === 'grace') msg = `<b>Dein Abo ist am ${new Date(l.license.exp).toLocaleDateString('de-DE')} abgelaufen.</b> Die App läuft noch bis ${date} weiter – bitte verlängern.`;
-  else if (l.status === 'trial' && l.daysLeft <= 7) msg = `<b>Testversion: noch ${l.daysLeft} ${l.daysLeft === 1 ? 'Tag' : 'Tage'}</b> (bis ${date}). Danach werden Verbindungen zu echten Geräten gestoppt.`;
+  if (l.status === 'expired') msg = `<b>${l.license ? 'Deine Lizenz ist abgelaufen.' : (l.beta ? 'Die Beta-Testphase ist abgelaufen. Beta-Tester erhalten einen Schlüssel per E-Mail an plantboard@beverage-projects.com.' : `Die ${l.trialDays}-tägige Testphase ist abgelaufen.`)}</b> Verbindungen zu echten Geräten sind gestoppt – Editor und Simulator funktionieren weiter.`;
+  else if (l.status === 'grace') msg = `<b>Deine Lizenz ist am ${new Date(l.license.exp).toLocaleDateString('de-DE')} abgelaufen.</b> Die App läuft noch bis ${date} weiter.`;
+  else if (l.status === 'trial' && l.daysLeft <= 7) msg = `<b>${l.beta ? 'Beta' : 'Testversion'}: noch ${l.daysLeft} ${l.daysLeft === 1 ? 'Tag' : 'Tage'}</b> (bis ${date}). Danach werden Verbindungen zu echten Geräten gestoppt.`;
   bar.hidden = !msg || kiosk && l.status === 'trial';
   bar.className = `licbar ${l.status}`;
   if (msg) bar.innerHTML = `<span>${msg}</span><span class="grow"></span>${buy}`;

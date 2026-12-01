@@ -2,9 +2,14 @@
 
 Prozessvisualisierung (HMI) für Home Assistant mit Modbus TCP: Anlagenbilder mit Behältern, Pumpen, Ventilen, animierten Durchflüssen, Temperaturen, Trends und Alarmen – mit grafischem Editor direkt im Browser.
 
-**30 Tage kostenlos testen**, danach Jahresabo – Lizenz und Preise: https://plantboard.beverage-projects.com · Lizenz: siehe [LICENSE](LICENSE)
+> **Öffentliche Beta – kostenlos.** Plantboard ist neu und wird gerade mit möglichst vielen Anlagen getestet. Bitte melde Fehler, Wünsche und funktionierende Geräte unter [Issues](https://github.com/beverage-projects/plantboard/issues/new/choose). Aktive Beta-Tester erhalten zum Verkaufsstart eine Lizenz gratis.
+>
+> Website: https://plantboard.beverage-projects.com · Lizenz: siehe [LICENSE](LICENSE)
+
+**Wichtig:** Plantboard ist eine Visualisierung, keine Sicherheitssteuerung. Teste Schreibzugriffe (Sollwerte, Schalten) zuerst vorsichtig und frage nur Register ab, die dein Hersteller dokumentiert.
 
 ## Installation
+
 **Ein Klick:** Button anklicken, dein Home Assistant öffnet sich mit dem Repository-Dialog.
 
 [![Repository in Home Assistant hinzufügen](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbeverage-projects%2Fplantboard)

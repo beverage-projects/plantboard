@@ -16,7 +16,7 @@ const { demoProject } = require('./demo');
 const { LicenseManager } = require('./license');
 const PRODUCT = require('./product');
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const DATA_DIR = process.env.DATA_DIR || '/data';
 const PORT = Number(process.env.PORT) || 8099;
 const WWW = path.resolve(__dirname, '..', 'www');

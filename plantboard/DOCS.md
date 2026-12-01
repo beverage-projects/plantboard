@@ -91,9 +91,11 @@ Modbus-TCP-Server auf `127.0.0.1:5020`, Unit-ID 1. Abschalten mit `simulator: fa
 
 ## Testphase & Lizenz
 
-Die App läuft 30 Tage mit vollem Funktionsumfang. Danach ist ein Lizenzschlüssel (Jahresabo) nötig: **Projekt → Lizenz → Schlüssel eingeben**. Der Schlüssel wird offline geprüft – die Anlage muss nicht am Internet hängen. Ist Internet vorhanden, holt die App nach einer Abo-Verlängerung den neuen Schlüssel automatisch.
+**Öffentliche Beta:** Derzeit ist Plantboard kostenlos und läuft 90 Tage ohne Schlüssel. Fehler und Wünsche bitte unter https://github.com/beverage-projects/plantboard/issues melden.
 
-Ohne gültige Lizenz bleiben Projekt, Editor und Simulator nutzbar; nur Verbindungen zu echten Geräten werden pausiert. Nach Ablauf eines Abos gibt es 14 Tage Kulanz.
+Nach dem Verkaufsstart läuft die App 30 Tage mit vollem Funktionsumfang. Danach ist ein Lizenzschlüssel nötig – einmal kaufen, unbefristet nutzen: **Projekt → Lizenz → Schlüssel eingeben**. Der Schlüssel wird offline geprüft – die Anlage muss nicht am Internet hängen.
+
+Ohne gültige Lizenz bleiben Projekt, Editor und Simulator nutzbar; nur Verbindungen zu echten Geräten werden pausiert. Befristete Schlüssel (z. B. für Beta-Tester) haben nach Ablauf 14 Tage Kulanz.
 
 ## Daten & Sicherung
 

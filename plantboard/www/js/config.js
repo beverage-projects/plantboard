@@ -545,18 +545,19 @@ export function mountProject(root) {
     if (!l) return '';
     const d = (t) => new Date(t).toLocaleDateString('de-DE');
     const st = {
-      licensed: ['ok', 'Lizenziert'], trial: ['warn', `Testversion – noch ${l.daysLeft} Tage`], grace: ['err', `Abgelaufen – Kulanz noch ${l.daysLeft} Tage`], expired: ['err', 'Abgelaufen'],
+      licensed: ['ok', 'Lizenziert'], trial: [l.beta ? 'ok' : 'warn', `${l.beta ? 'Kostenlose Beta' : 'Testversion'} – noch ${l.daysLeft} Tage`], grace: ['err', `Abgelaufen – Kulanz noch ${l.daysLeft} Tage`], expired: ['err', 'Abgelaufen'],
     }[l.status];
     const li = l.license;
     return `<div class="card lic"><div class="card-h"><b>Lizenz</b><span class="badge ${st[0]}">${st[1]}</span></div>
       ${li ? `<div class="kv"><span>Inhaber</span>${esc(li.name || '')} ${li.email ? `<span class="muted">&lt;${esc(li.email)}&gt;</span>` : ''}</div>
-        <div class="kv"><span>Paket</span>${esc(PLAN_NAMES[li.plan] || li.plan || '')} (Jahresabo)</div>
-        <div class="kv"><span>Gültig bis</span>${d(li.exp)}</div>` : `<div class="kv"><span>Test endet</span>${d(l.until)}</div>`}
+        <div class="kv"><span>Paket</span>${esc(PLAN_NAMES[li.plan] || li.plan || '')} ${li.exp ? '' : '(Kauflizenz)'}</div>
+        <div class="kv"><span>Gültig bis</span>${li.exp ? d(li.exp) : 'unbefristet'}</div>` : `<div class="kv"><span>${l.beta ? "Beta endet" : "Test endet"}</span>${d(l.until)}</div>`}
       <div class="kv"><span>Installations-ID</span><code class="sm">${esc(l.installId)}</code></div>
-      <p class="muted sm">${l.status === 'expired' ? 'Verbindungen zu echten Geräten sind gestoppt. Editor, Simulator und Projektdaten bleiben erhalten.' : 'Nach Ablauf werden Verbindungen zu echten Geräten gestoppt; Projekt und Editor bleiben erhalten.'}</p>
-      <div class="btnrow">${l.status !== 'licensed' || l.daysLeft < 30 ? `<a class="btn primary" href="${esc(l.buyUrl)}" target="_blank" rel="noopener">${li ? 'Abo verlängern' : 'Lizenz kaufen'}</a>` : ''}
+      <p class="muted sm">${l.status === 'expired' ? 'Verbindungen zu echten Geräten sind gestoppt. Editor, Simulator und Projektdaten bleiben erhalten.' : (l.lifetime ? 'Deine Lizenz ist unbefristet. Vielen Dank!' : 'Nach Ablauf werden Verbindungen zu echten Geräten gestoppt; Projekt und Editor bleiben erhalten.')}</p>
+      ${l.beta && !li ? '<p class="sm">Plantboard ist in der <b>kostenlosen Beta</b>. Fehler, Wünsche und Geräte, die (nicht) funktionieren, bitte melden – aktive Tester erhalten zum Verkaufsstart eine Lizenz gratis.</p>' : ''}
+      <div class="btnrow">${l.beta && !li ? `<a class="btn primary" href="${esc(l.feedbackUrl)}" target="_blank" rel="noopener">Feedback geben</a>` : l.status !== 'licensed' || (!l.lifetime && l.daysLeft < 30) ? `<a class="btn primary" href="${esc(l.buyUrl)}" target="_blank" rel="noopener">${li ? 'Neue Lizenz kaufen' : 'Lizenz kaufen'}</a>` : ''}
         <button class="btn" data-a="lickey">${li ? 'Neuen Schlüssel eingeben' : 'Schlüssel eingeben'}</button>
-        ${li && l.onlineRefresh ? '<button class="btn" data-a="licrefresh">Online prüfen</button>' : ''}
+        ${li && li.exp && l.onlineRefresh ? '<button class="btn" data-a="licrefresh">Online prüfen</button>' : ''}
         ${li ? '<button class="btn danger" data-a="licdel">Entfernen</button>' : ''}</div></div>`;
   }
 

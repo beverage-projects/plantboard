@@ -1,0 +1,50 @@
+name: Fehler melden
+description: Etwas funktioniert nicht wie erwartet
+title: "[Fehler] "
+labels: ["fehler", "beta"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke, dass du Plantboard testest! Je genauer die Beschreibung, desto schneller die Lösung.
+        **Bitte keine Passwörter, Lizenzschlüssel oder öffentlichen IP-Adressen posten.**
+  - type: textarea
+    id: was
+    attributes:
+      label: Was ist passiert?
+      description: Was hast du gemacht, was hast du erwartet, was kam stattdessen?
+    validations:
+      required: true
+  - type: textarea
+    id: schritte
+    attributes:
+      label: Wie kann man es nachstellen?
+      placeholder: "1. Verbindung anlegen …\n2. Variable … hinzufügen\n3. …"
+  - type: input
+    id: geraet
+    attributes:
+      label: Gerät / Steuerung
+      description: Hersteller und Modell des Modbus-Geräts (z. B. Brunner BHZ 3.0, Siemens LOGO!, Wago 750)
+  - type: input
+    id: version
+    attributes:
+      label: Plantboard-Version
+      description: Steht unter Projekt → System
+    validations:
+      required: true
+  - type: input
+    id: ha
+    attributes:
+      label: Home-Assistant-Version und Hardware
+      placeholder: "z. B. 2026.11, Home Assistant Green"
+  - type: textarea
+    id: log
+    attributes:
+      label: Protokoll (optional)
+      description: Einstellungen → Apps → Plantboard → Protokoll – die letzten Zeilen hier einfügen
+      render: text
+  - type: textarea
+    id: bilder
+    attributes:
+      label: Screenshots (optional)
+      description: Einfach hier hineinziehen

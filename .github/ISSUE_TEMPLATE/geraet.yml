@@ -1,0 +1,20 @@
+name: Gerät funktioniert
+description: Melde ein Gerät, das mit Plantboard läuft – hilft anderen Nutzern
+title: "[Gerät] "
+labels: ["geraet", "beta"]
+body:
+  - type: input
+    id: geraet
+    attributes:
+      label: Hersteller und Modell
+    validations:
+      required: true
+  - type: textarea
+    id: einstellungen
+    attributes:
+      label: Verbindungseinstellungen, die funktionieren
+      description: z. B. Port, Unit-ID, Wortreihenfolge, Blocklesen aus, Zykluszeit
+  - type: textarea
+    id: hinweise
+    attributes:
+      label: Hinweise und Besonderheiten
