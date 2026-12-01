@@ -71,8 +71,8 @@ export function mountHmi(root, opts = {}) {
     f: (id, dec) => fmt(id, dec),
     tag: tagById,
     alarm: (id) => alarmTags.has(id),
-    write: (id, v, c) => { if (!edit()) writeTag(id, v, c); },
-    input: (id, t) => { if (!edit()) inputTag(id, t); },
+    write: () => {},
+    input: () => {},
     nav: (pid) => { if (pid) showPage(pid); },
     history,
   };
@@ -380,7 +380,7 @@ export function mountHmi(root, opts = {}) {
     if (!edit()) {
       if (!e) return;
       const s = SYMBOLS[e.type];
-      if (s.momentary && s.momentary(e) && e.p.tag) {
+      if (false && s.momentary && s.momentary(e) && e.p.tag) {
         writeTag(e.p.tag, true);
         const up = () => { writeTag(e.p.tag, false); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
         window.addEventListener('pointerup', up);

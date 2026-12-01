@@ -118,7 +118,6 @@ export async function editConn(c) {
     <p class="muted sm">Bricht die Verbindung immer wieder ab, zuerst „Max. Register pro Anfrage“ verkleinern (z. B. 32) und den Timeout erhöhen. Manche Gateways brauchen zusätzlich eine kleine Pause (20–50 ms).</p>
     <label class="chk"><input type="checkbox" name="enabled" ${d.enabled !== false ? 'checked' : ''}> Verbindung aktiv</label>
     <label class="chk"><input type="checkbox" name="oneBased" ${d.oneBased ? 'checked' : ''}> Adressen 1-basiert (Adresse 1 = Register 0, z.B. 40001-Schreibweise ohne Präfix)</label>
-    <label class="chk"><input type="checkbox" name="forceFc16" ${d.forceFc16 ? 'checked' : ''}> Einzelregister immer mit FC16 schreiben (statt FC6)</label>
     <label class="chk"><input type="checkbox" name="noBlockRead" ${d.noBlockRead ? 'checked' : ''}> Keine Blockabfrage (jede Variable einzeln lesen)</label>
     <div class="test-res muted"></div>`,
     buttons: [['Verbindung testen', 'test'], ['Abbrechen', null], ['Speichern', 'ok', 'primary']],
@@ -138,7 +137,7 @@ export async function editConn(c) {
         name: f.name.value.trim(), host: f.host.value.trim(), port: Number(f.port.value) || 502, unitId: Number(f.unitId.value) || 0,
         pollInterval: Math.max(100, Number(f.pollInterval.value) || 1000), timeout: Math.max(100, Number(f.timeout.value) || 2000),
         maxRegs: Math.min(125, Math.max(1, Number(f.maxRegs.value) || 120)), interDelay: Math.max(0, Number(f.interDelay.value) || 0),
-        enabled: f.enabled.checked, oneBased: f.oneBased.checked, forceFc16: f.forceFc16.checked, noBlockRead: f.noBlockRead.checked,
+        enabled: f.enabled.checked, oneBased: f.oneBased.checked, noBlockRead: f.noBlockRead.checked,
       };
     },
   });
@@ -177,12 +176,12 @@ export function mountTags(root) {
       <tbody>${list.map((t) => `<tr data-id="${t.id}" class="${t.enabled === false ? 'dis' : ''}">
         <td><b>${esc(t.name)}</b>${t.description ? `<div class="muted sm">${esc(t.description)}</div>` : ''}</td>
         <td>${esc(connById(t.connectionId)?.name || '?')}</td>
-        <td><span class="area a-${t.area}">${AREA_SHORT[t.area]}</span>${t.writable ? ' <span class="badge sm">R/W</span>' : ''}</td>
+        <td><span class="area a-${t.area}">${AREA_SHORT[t.area]}</span></td>
         <td><code>${esc(t.address)}${t.dataType === 'bool' && ['holding', 'input'].includes(t.area) ? `.${esc(t.bitIndex)}` : ''}</code>${t.unitId !== '' && t.unitId != null ? ` <span class="muted sm">U${esc(t.unitId)}</span>` : ''}</td>
         <td>${esc(t.dataType.toUpperCase())}${['int32', 'uint32', 'float32', 'int64', 'uint64', 'float64'].includes(t.dataType) ? ` <span class="muted sm">${esc(t.wordOrder)}</span>` : ''}</td>
         <td class="muted">${t.dataType !== 'bool' && !['coil', 'discrete'].includes(t.area) ? `×${esc(t.scale)}${Number(t.offset) ? ` ${Number(t.offset) > 0 ? '+' : ''}${esc(t.offset)}` : ''}` : ''}</td>
         <td class="r val" data-v="${t.id}">${valCell(t)}</td>
-        <td class="acts">${t.writable ? '<button class="ib" data-a="write" title="Wert schreiben">✎</button>' : ''}<button class="ib" data-a="edit" title="Bearbeiten">⚙</button><button class="ib" data-a="copy" title="Kopieren">⧉</button><button class="ib danger" data-a="del" title="Löschen">🗑</button></td></tr>`).join('')}</tbody></table></div>`;
+        <td class="acts"><button class="ib" data-a="edit" title="Bearbeiten">⚙</button><button class="ib" data-a="copy" title="Kopieren">⧉</button><button class="ib danger" data-a="del" title="Löschen">🗑</button></td></tr>`).join('')}</tbody></table></div>`;
   }
 
   function valCell(t) {
@@ -271,8 +270,7 @@ export async function editTag(t, preset = {}) {
       <label class="fld"><span>Offset</span><input name="offset" type="number" step="any" value="${esc(d.offset)}"></label>
       <label class="fld"><span>Einheit</span><input name="unit" value="${esc(d.unit)}" list="units"><datalist id="units">${['°C', '%', 'bar', 'kW', 'kWh', 'm³/h', 'l/min', 'V', 'A', 'Hz', 'h', 'rpm'].map((u) => `<option>${u}</option>`).join('')}</datalist></label>
       <label class="fld"><span>Nachkommastellen</span><input name="decimals" type="number" min="0" max="6" value="${esc(d.decimals)}"></label></div>
-      <div class="psec">Schreiben</div>
-      <label class="chk wr"><input type="checkbox" name="writable" ${d.writable ? 'checked' : ''}> Beschreibbar (nur Coils und Holding-Register)</label>
+      <div class="psec num">Wertebereich (optional)</div>
       <div class="grid3 num"><label class="fld"><span>Minimum</span><input name="min" type="number" step="any" value="${esc(d.min)}"></label>
       <label class="fld"><span>Maximum</span><input name="max" type="number" step="any" value="${esc(d.max)}"></label></div>
       <div class="psec">Alarm</div>
@@ -297,9 +295,6 @@ export async function editTag(t, preset = {}) {
         const isNum = !bitArea && !['bool', 'string'].includes(ty);
         form.querySelectorAll('.num').forEach((el) => { el.style.display = isNum ? '' : 'none'; });
         form.querySelector('.boolonly').style.display = bitArea || ty === 'bool' ? '' : 'none';
-        const canWrite = ['coil', 'holding'].includes(f.area.value);
-        f.writable.disabled = !canWrite;
-        if (!canWrite) f.writable.checked = false;
       };
       form.addEventListener('change', upd);
       upd();
@@ -315,7 +310,7 @@ export async function editTag(t, preset = {}) {
         address: Math.max(0, Number(f.address.value) || 0), unitId: numOrEmpty(f.unitId.value),
         dataType: bitArea ? 'bool' : f.dataType.value, wordOrder: f.wordOrder.value, bitIndex: Number(f.bitIndex.value) || 0, length: Number(f.length.value) || 10,
         scale: f.scale.value === '' ? 1 : Number(f.scale.value), offset: Number(f.offset.value) || 0, unit: f.unit.value, decimals: Number(f.decimals.value) || 0,
-        writable: f.writable.checked, min: numOrEmpty(f.min.value), max: numOrEmpty(f.max.value),
+        writable: false, min: numOrEmpty(f.min.value), max: numOrEmpty(f.max.value),
         alarmHigh: numOrEmpty(f.alarmHigh.value), alarmLow: numOrEmpty(f.alarmLow.value), alarmOn: f.alarmOn.checked, alarmInvert: f.alarmInvert.checked, alarmText: f.alarmText.value,
         publishHa: f.publishHa.checked, enabled: f.enabled.checked,
       };

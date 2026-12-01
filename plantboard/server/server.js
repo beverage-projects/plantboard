@@ -16,7 +16,7 @@ const { demoProject } = require('./demo');
 const { LicenseManager } = require('./license');
 const PRODUCT = require('./product');
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const DATA_DIR = process.env.DATA_DIR || '/data';
 const PORT = Number(process.env.PORT) || 8099;
 const WWW = path.resolve(__dirname, '..', 'www');
@@ -190,15 +190,8 @@ async function handleApi(req, res, url) {
       const since = Number(url.searchParams.get('since')) || 0;
       return send(res, 200, engine.getHistory(ids, since));
     }
-    case 'POST /api/write': {
-      const body = await readBody(req);
-      try {
-        await engine.write(body.tagId, body.value);
-        return send(res, 200, { ok: true });
-      } catch (e) {
-        return send(res, 400, { error: e.message });
-      }
-    }
+    case 'POST /api/write':
+      return send(res, 403, { error: 'Plantboard ist nur lesend – Schreiben ist deaktiviert' });
     case 'POST /api/test-connection': {
       const body = await readBody(req);
       return send(res, 200, await engine.testConnection(body));

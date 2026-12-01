@@ -10,7 +10,7 @@ function demoProject() {
     tags.push({
       id: `t_${name}`, name, description: o.d || '', connectionId: conn.id, area, address, unitId: '',
       dataType: o.type || (['coil', 'discrete'].includes(area) ? 'bool' : 'int16'), wordOrder: 'ABCD', bitIndex: 0,
-      scale: o.scale ?? 1, offset: 0, unit: o.unit || '', decimals: o.dec ?? 1, writable: !!o.w, min: o.min ?? '', max: o.max ?? '',
+      scale: o.scale ?? 1, offset: 0, unit: o.unit || '', decimals: o.dec ?? 1, writable: false, min: o.min ?? '', max: o.max ?? '',
       alarmHigh: o.hi ?? '', alarmLow: o.lo ?? '', alarmOn: !!o.alarm, alarmInvert: false, alarmText: o.at || '', publishHa: !!o.ha, enabled: true,
     });
   };
@@ -71,7 +71,7 @@ function demoProject() {
     // Bereiche
     E('rect', 780, 240, 620, 240, { title: 'Heizkreis 1 – Heizkörper', stroke: '#334155', fill: '#111a2b', opacity: 0.6, radius: 10 }),
     E('rect', 780, 490, 620, 245, { title: 'Heizkreis 2 – Fußbodenheizung', stroke: '#334155', fill: '#111a2b', opacity: 0.6, radius: 10 }),
-    E('rect', 1420, 40, 170, 840, { title: 'Bedienung', stroke: '#334155', fill: '#0f172a', opacity: 0.8, radius: 10 }),
+    E('rect', 1420, 40, 170, 840, { title: 'Sollwerte & Status', stroke: '#334155', fill: '#0f172a', opacity: 0.8, radius: 10 }),
     // Rohrleitungen
     pipe([[240, 360], [560, 360]], { tempTag: id('Kessel_T'), flowTag: id('P1_laeuft') }),
     pipe([[560, 580], [180, 580], [180, 500]], { tempTag: id('Puffer_unten'), flowTag: id('P1_laeuft') }),
@@ -119,9 +119,8 @@ function demoProject() {
     E('gauge', 880, 40, 170, 170, { tag: id('Waermeleistung'), label: 'Wärmeleistung', min: 0, max: 30, color: '#f97316' }),
     E('value', 1200, 50, 190, 60, { tag: id('Aussen_T'), label: 'Außentemperatur', dec: '', bg: '#0f172a', color: '#7dd3fc' }),
     E('value', 1200, 130, 190, 60, { tag: id('Kessel_T'), label: 'Kesseltemperatur', dec: '', bg: '#0f172a', color: '#fdba74' }),
-    // Bedienung
+    // Sollwerte & Status (nur Anzeige)
     E('state', 1430, 100, 150, 36, { tag: id('Betriebsart'), label: 'Betriebsart', map: '0=Aus\n1=Automatik\n2=Hand', colors: '0=#475569\n1=#15803d\n2=#b45309' }),
-    E('button', 1430, 150, 150, 42, { label: 'Anlage EIN/AUS', action: 'toggle', tag: id('Anlage_EIN'), color: '#475569', colorOn: '#15803d', confirm: true }),
     E('lamp', 1430, 205, 150, 26, { tag: id('Brenner_EIN'), label: 'Brenner', colorOn: '#f97316', colorOff: '#334155' }),
     E('lamp', 1430, 237, 150, 26, { tag: id('Sammelstoerung'), label: 'Sammelstörung', colorOn: '#ef4444', colorOff: '#334155', blink: true }),
     E('setpoint', 1430, 296, 150, 40, { tag: id('Kessel_Soll'), label: 'Kessel-Soll', dec: '' }),
@@ -130,8 +129,6 @@ function demoProject() {
     E('setpoint', 1430, 494, 150, 40, { tag: id('WW_Soll'), label: 'Warmwasser-Soll', dec: '' }),
     E('value', 1430, 556, 150, 54, { tag: id('Betriebsstunden'), label: 'Betriebsstunden', dec: '', bg: '#0b1220', color: '#e2e8f0' }),
     E('value', 1430, 618, 150, 54, { tag: id('Brennerstarts'), label: 'Brennerstarts', dec: '', bg: '#0b1220', color: '#e2e8f0' }),
-    E('button', 1430, 694, 150, 40, { label: 'Störung simulieren', action: 'set', tag: id('Sim_Stoerung'), value: '1', color: '#92400e', colorOn: '#92400e', confirm: true }),
-    E('button', 1430, 744, 150, 40, { label: 'Störung quittieren', action: 'set', tag: id('Stoerung_Quit'), value: '1', color: '#1d4ed8', colorOn: '#1d4ed8' }),
     E('button', 1430, 820, 150, 40, { label: 'Trends ▶', action: 'page', page: 'p_trend', color: '#334155', colorOn: '#334155' }),
   ];
 

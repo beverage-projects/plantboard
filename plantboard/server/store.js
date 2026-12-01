@@ -30,7 +30,8 @@ function normalize(p) {
   const out = { ...emptyProject(), ...p };
   out.settings = { ...emptyProject().settings, ...(p.settings || {}) };
   out.connections = (p.connections || []).map((c) => ({ ...CONN_DEFAULTS, ...c, id: c.id || uid('c_') }));
-  out.tags = (p.tags || []).map((t) => ({ ...TAG_DEFAULTS, ...t, id: t.id || uid('t_') }));
+  // Nur lesend: Schreibrecht wird grundsätzlich entfernt
+  out.tags = (p.tags || []).map((t) => ({ ...TAG_DEFAULTS, ...t, writable: false, id: t.id || uid('t_') }));
   out.pages = (p.pages && p.pages.length ? p.pages : emptyProject().pages).map((pg) => ({
     width: 1600, height: 900, background: '#1b2330', grid: 10, ...pg, id: pg.id || uid('p_'), elements: pg.elements || [],
   }));

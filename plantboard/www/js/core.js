@@ -176,6 +176,7 @@ function setLive(s) { if (S.live !== s) { S.live = s; emit('live', s); } }
 
 // ---------- Schreiben ----------
 export async function writeTag(tagId, value, confirmText) {
+  return toast('Plantboard ist nur lesend – Schreiben ist deaktiviert', 'err');
   const t = tagById(tagId);
   if (!t) return toast('Variable nicht gefunden', 'err');
   if (!t.writable) return toast(`„${t.name}“ ist nicht beschreibbar`, 'err');
@@ -187,6 +188,7 @@ export async function writeTag(tagId, value, confirmText) {
 }
 
 export async function inputTag(tagId, title) {
+  return toast('Plantboard ist nur lesend – Schreiben ist deaktiviert', 'err');
   const t = tagById(tagId);
   if (!t) return;
   if (!t.writable) return toast(`„${t.name}“ ist nicht beschreibbar`, 'err');

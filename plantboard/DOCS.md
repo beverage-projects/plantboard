@@ -1,6 +1,8 @@
 # Plantboard
 
-Prozessvisualisierung (HMI/SCADA) direkt in Home Assistant. Anlagen wie Heizungen, Lüftungen oder Wasseraufbereitungen werden grafisch dargestellt: Behälter mit Füllstand, Pufferspeicher mit Temperaturschichtung, Pumpen und Lüfter mit drehendem Laufrad, Ventile und 3-Wege-Mischer, Rohrleitungen mit animiertem Durchfluss und temperaturabhängiger Farbe, Messwerte, Trends, Alarme und Bedienelemente.
+Prozessvisualisierung (HMI/SCADA) direkt in Home Assistant. Anlagen wie Heizungen, Lüftungen oder Wasseraufbereitungen werden grafisch dargestellt: Behälter mit Füllstand, Pufferspeicher mit Temperaturschichtung, Pumpen und Lüfter mit drehendem Laufrad, Ventile und 3-Wege-Mischer, Rohrleitungen mit animiertem Durchfluss und temperaturabhängiger Farbe, Messwerte, Trends und Alarme.
+
+**Nur lesend:** Plantboard liest ausschließlich (FC1–FC4) und sendet keinerlei Schreibbefehle an Geräte. Sollwerte werden angezeigt, aber nicht verändert.
 
 Die Prozessdaten kommen über **Modbus TCP** von SPS, Reglern, Gateways oder Zählern.
 
@@ -20,7 +22,6 @@ Die Prozessdaten kommen über **Modbus TCP** von SPS, Reglern, Gateways oder Zä
 | Unit-ID | Slave-Adresse (bei Gateways auf RTU wichtig, sonst meist 1 oder 255) |
 | Abfragezyklus | Zeit zwischen zwei Lesezyklen in ms |
 | Adressen 1-basiert | Wenn die Doku des Geräts bei 1 zu zählen beginnt (Register 1 = Protokolladresse 0) |
-| FC16 erzwingen | Manche Geräte akzeptieren kein FC6 – dann Einzelregister mit FC16 schreiben |
 | Keine Blockabfrage | Jede Variable einzeln lesen (für Geräte mit Lücken im Adressraum) |
 
 Benachbarte Variablen werden automatisch zu **Blockabfragen** (bis 120 Register / 1960 Bits) zusammengefasst. Liefert ein Block einen Modbus-Exception-Fehler (z. B. „Illegal Data Address“ wegen einer Lücke), liest die App diesen Block automatisch einzeln weiter.
@@ -31,16 +32,16 @@ Verbindungsabbrüche werden mit steigendem Abstand (bis 30 s) neu aufgebaut. Wer
 
 | Bereich | Funktionscodes | Zugriff |
 |---|---|---|
-| Coil | FC1 lesen, FC5/FC15 schreiben | Bit, R/W |
+| Coil | FC1 lesen | Bit |
 | Discrete Input | FC2 | Bit, nur lesen |
-| Holding Register | FC3 lesen, FC6/FC16 schreiben | R/W |
+| Holding Register | FC3 lesen | 16 Bit |
 | Input Register | FC4 | nur lesen |
 
-**Datentypen:** BOOL (bei Registern als Bit 0–15, schreiben per Read-Modify-Write), INT16, UINT16, INT32, UINT32, FLOAT32, INT64, UINT64, FLOAT64, STRING.
+**Datentypen:** BOOL (bei Registern als Bit 0–15), INT16, UINT16, INT32, UINT32, FLOAT32, INT64, UINT64, FLOAT64, STRING.
 
 **Byte-/Wortreihenfolge** für 32/64-Bit-Werte: `ABCD` (Big Endian, Standard), `CDAB` (Wörter getauscht – häufig bei Siemens/Schneider-Geräten mit FLOAT), `BADC`, `DCBA`. Der Register-Monitor zeigt FLOAT32 in ABCD und CDAB nebeneinander – so findest du schnell die richtige Einstellung.
 
-**Umrechnung:** `Wert = Rohwert × Faktor + Offset` (z. B. Faktor 0,1 für Temperaturen in Zehntelgrad). Beim Schreiben wird zurückgerechnet. Min/Max begrenzen Schreibwerte.
+**Umrechnung:** `Wert = Rohwert × Faktor + Offset` (z. B. Faktor 0,1 für Temperaturen in Zehntelgrad). Min/Max sind optional (Wertebereich).
 
 **Alarme:** obere/untere Grenze für Zahlen, „Alarm wenn EIN“ für Störmeldungen. Anstehende Alarme erscheinen als Banner und unter **Alarme** (quittierpflichtig).
 
@@ -60,15 +61,15 @@ Verbindungsabbrüche werden mit steigendem Abstand (bis 30 s) neu aufgebaut. Wer
 
 ### Symbole
 
-Rohrleitung · Behälter (Füllstand) · Pufferspeicher (3 Temperaturen, Schichtung) · Heizkessel (Flamme, Modulation) · Wärmepumpe · Solarkollektor · Pumpe · Lüfter · Ventil · 3-Wege-Mischer · Wärmetauscher · Heizkörper/Verbraucher · Fühler (TI/PI/FI …) · Wertanzeige · Zustandstext (Wert → Text/Farbe) · Balkenanzeige · Rundinstrument · Meldeleuchte · Trendkurve · Schaltfläche (Umschalten, Wert schreiben, Tippbetrieb, Seite wechseln) · Sollwert-Eingabe · Text · Rahmen · Bild
+Rohrleitung · Behälter (Füllstand) · Pufferspeicher (3 Temperaturen, Schichtung) · Heizkessel (Flamme, Modulation) · Wärmepumpe · Solarkollektor · Pumpe · Lüfter · Ventil · 3-Wege-Mischer · Wärmetauscher · Heizkörper/Verbraucher · Fühler (TI/PI/FI …) · Wertanzeige · Zustandstext (Wert → Text/Farbe) · Balkenanzeige · Rundinstrument · Meldeleuchte · Trendkurve · Navigations-Schaltfläche (Seite wechseln) · Sollwert-Anzeige · Text · Rahmen · Bild
 
-Pumpen, Lüfter, Ventile, Kessel und Wärmepumpen zeigen **Betrieb** (grün, animiert), **Stillstand** (grau) und **Störung** (rot blinkend). Ist eine Befehlsvariable hinterlegt, schaltet ein Klick in der Laufzeitansicht um (optional mit Sicherheitsabfrage).
+Pumpen, Lüfter, Ventile, Kessel und Wärmepumpen zeigen **Betrieb** (grün, animiert), **Stillstand** (grau) und **Störung** (rot blinkend).
 
 ## Wandtablet / Vollbild
 
 `…?kiosk=1` blendet alle Menüs aus, `&page=Name` wählt die Startseite. Über Home Assistant (Ingress) ist der Zugriff durch die HA-Anmeldung geschützt.
 
-Optional kann in der App-Konfiguration unter **Netzwerk** der Port 8099 freigegeben werden (Direktzugriff `http://<HA-IP>:8099/?kiosk=1`). **Achtung:** Dieser Zugang hat keine Anmeldung – jeder im Netz kann dann auch Werte schreiben. Nur im vertrauenswürdigen Netz verwenden.
+Optional kann in der App-Konfiguration unter **Netzwerk** der Port 8099 freigegeben werden (Direktzugriff `http://<HA-IP>:8099/?kiosk=1`). **Achtung:** Dieser Zugang hat keine Anmeldung – jeder im Netz kann dann die Anlagenwerte sehen und das Projekt bearbeiten. Nur im vertrauenswürdigen Netz verwenden.
 
 ## Werte in Home Assistant nutzen
 

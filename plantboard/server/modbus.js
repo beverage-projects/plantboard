@@ -175,6 +175,7 @@ class ModbusTcpClient extends EventEmitter {
   readInputRegisters(unitId, address, qty) { return this._readRegs(4, unitId, address, qty); }
 
   async writeSingleCoil(unitId, address, value) {
+    throw new Error('Plantboard ist nur lesend – Schreibbefehle (FC5/6/15/16) sind deaktiviert');
     const pdu = Buffer.alloc(5);
     pdu[0] = 5;
     pdu.writeUInt16BE(address, 1);
@@ -183,6 +184,7 @@ class ModbusTcpClient extends EventEmitter {
   }
 
   async writeSingleRegister(unitId, address, value) {
+    throw new Error('Plantboard ist nur lesend – Schreibbefehle (FC5/6/15/16) sind deaktiviert');
     const pdu = Buffer.alloc(5);
     pdu[0] = 6;
     pdu.writeUInt16BE(address, 1);
@@ -191,6 +193,7 @@ class ModbusTcpClient extends EventEmitter {
   }
 
   async writeMultipleRegisters(unitId, address, values) {
+    throw new Error('Plantboard ist nur lesend – Schreibbefehle (FC5/6/15/16) sind deaktiviert');
     const pdu = Buffer.alloc(6 + values.length * 2);
     pdu[0] = 16;
     pdu.writeUInt16BE(address, 1);
@@ -201,6 +204,7 @@ class ModbusTcpClient extends EventEmitter {
   }
 
   async writeMultipleCoils(unitId, address, values) {
+    throw new Error('Plantboard ist nur lesend – Schreibbefehle (FC5/6/15/16) sind deaktiviert');
     const bytes = Math.ceil(values.length / 8);
     const pdu = Buffer.alloc(6 + bytes);
     pdu[0] = 15;

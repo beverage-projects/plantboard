@@ -161,7 +161,7 @@ def({
 // ---------------------------------------------------------------- Kessel / Wärmeerzeuger
 def({
   type: 'boiler', name: 'Heizkessel', cat: 'Wärmeerzeuger', w: 120, h: 170,
-  props: [P.label('Kessel'), { k: 'burnerTag', l: 'Brenner EIN', t: 'tag' }, { k: 'modTag', l: 'Modulation %', t: 'tag' }, { k: 'tempTag', l: 'Kesseltemperatur', t: 'tag' }, P.fault, P.cmd, P.confirm],
+  props: [P.label('Kessel'), { k: 'burnerTag', l: 'Brenner EIN', t: 'tag' }, { k: 'modTag', l: 'Modulation %', t: 'tag' }, { k: 'tempTag', l: 'Kesseltemperatur', t: 'tag' }, P.fault],
   render(e) {
     const { w, h } = e;
     const fx = w / 2;
@@ -191,13 +191,12 @@ def({
     fl.style.opacity = on ? 1 : 0;
     g.querySelector('[data-r=temp]').textContent = e.p.tempTag ? ctx.f(e.p.tempTag) : '';
   },
-  click: toggleCmd,
 });
 
 // ---------------------------------------------------------------- Wärmepumpe
 def({
   type: 'heatpump', name: 'Wärmepumpe', cat: 'Wärmeerzeuger', w: 130, h: 110,
-  props: [P.label('Wärmepumpe'), P.run, P.fault, { k: 'tempTag', l: 'Temperatur', t: 'tag' }, P.cmd, P.confirm],
+  props: [P.label('Wärmepumpe'), P.run, P.fault, { k: 'tempTag', l: 'Temperatur', t: 'tag' }],
   render(e) {
     const { w, h } = e;
     const r = Math.min(h * 0.32, w * 0.2);
@@ -216,7 +215,6 @@ def({
     g.querySelector('.spin-el').classList.toggle('spin', st === 'run');
     g.querySelector('[data-r=temp]').textContent = e.p.tempTag ? ctx.f(e.p.tempTag) : '';
   },
-  click: toggleCmd,
 });
 
 // ---------------------------------------------------------------- Solarkollektor
@@ -241,7 +239,7 @@ def({
 // ---------------------------------------------------------------- Pumpe
 def({
   type: 'pump', name: 'Pumpe', cat: 'Aggregate', w: 56, h: 56,
-  props: [P.label('P1'), P.run, P.fault, P.cmd, P.confirm],
+  props: [P.label('P1'), P.run, P.fault],
   render(e) {
     const r = Math.min(e.w, e.h) / 2 - 2;
     const cx = e.w / 2;
@@ -257,13 +255,12 @@ def({
     applyAgg(g, st);
     g.querySelector('.spin-el').classList.toggle('spin', st === 'run');
   },
-  click: toggleCmd,
 });
 
 // ---------------------------------------------------------------- Lüfter
 def({
   type: 'fan', name: 'Lüfter', cat: 'Aggregate', w: 60, h: 60,
-  props: [P.label('Lüfter'), P.run, P.fault, P.cmd, P.confirm],
+  props: [P.label('Lüfter'), P.run, P.fault],
   render(e) {
     const r = Math.min(e.w, e.h) / 2 - 2;
     const blades = [0, 90, 180, 270].map((a) => `<path d="M0,0 C${r * 0.3},${-r * 0.25} ${r * 0.55},${-r * 0.25} ${r * 0.85},0 C${r * 0.55},${r * 0.15} ${r * 0.3},${r * 0.1} 0,0Z" transform="rotate(${a})"/>`).join('');
@@ -275,13 +272,12 @@ def({
     applyAgg(g, st);
     g.querySelector('.spin-el').classList.toggle('spin', st === 'run');
   },
-  click: toggleCmd,
 });
 
 // ---------------------------------------------------------------- Ventil (2-Wege)
 def({
   type: 'valve', name: 'Ventil', cat: 'Armaturen', w: 56, h: 48,
-  props: [P.label('V1'), { k: 'openTag', l: 'Rückmeldung offen / Stellung %', t: 'tag' }, P.fault, P.cmd, P.confirm,
+  props: [P.label('V1'), { k: 'openTag', l: 'Rückmeldung offen / Stellung %', t: 'tag' }, P.fault,
     { k: 'actuator', l: 'Antrieb zeichnen', t: 'bool', d: true }, { k: 'showPos', l: 'Stellung in % anzeigen', t: 'bool', d: false }],
   render(e) {
     const { w, h } = e;
@@ -306,7 +302,6 @@ def({
     applyAgg(g, st);
     g.querySelector('[data-r=pos]').textContent = pos;
   },
-  click: toggleCmd,
 });
 
 // ---------------------------------------------------------------- 3-Wege-Mischer
@@ -498,40 +493,26 @@ def({
 
 // ---------------------------------------------------------------- Schaltfläche
 def({
-  type: 'button', name: 'Schaltfläche', cat: 'Bedienung', w: 150, h: 44,
-  props: [P.label('Taster'), { k: 'action', l: 'Aktion', t: 'sel', d: 'toggle', o: [['toggle', 'Umschalten (EIN/AUS)'], ['set', 'Wert schreiben'], ['momentary', 'Tippbetrieb (solange gedrückt)'], ['page', 'Seite wechseln']] },
-    { k: 'tag', l: 'Variable', t: 'tag' }, { k: 'value', l: 'Wert (bei „Wert schreiben“)', t: 'text', d: '1' }, { k: 'page', l: 'Zielseite', t: 'page' },
-    { k: 'color', l: 'Farbe', t: 'color', d: '#2563eb' }, { k: 'colorOn', l: 'Farbe aktiv', t: 'color', d: '#16a34a' }, { k: 'confirm', l: 'Bestätigung abfragen', t: 'bool', d: false }],
+  type: 'button', name: 'Navigations-Schaltfläche', cat: 'Navigation', w: 150, h: 44,
+  props: [P.label('Zur Seite'), { k: 'page', l: 'Zielseite', t: 'page' }, { k: 'color', l: 'Farbe', t: 'color', d: '#2563eb' }],
   render(e) {
     return `<rect data-r="btn" x="0" y="0" width="${e.w}" height="${e.h}" rx="8" class="btn" fill="${esc(e.p.color)}"/>
       <text x="${e.w / 2}" y="${e.h / 2 + 5}" text-anchor="middle" class="btn-t">${esc(e.p.label)}</text>`;
   },
-  update(g, e, ctx) {
-    const active = (e.p.action === 'toggle' || e.p.action === 'momentary') && e.p.tag && ctx.b(e.p.tag);
-    g.querySelector('[data-r=btn]').setAttribute('fill', active ? e.p.colorOn : e.p.color);
-  },
-  momentary: (e) => e.p.action === 'momentary',
-  click(e, ctx) {
-    if (e.p.action === 'page') return ctx.nav(e.p.page);
-    if (!e.p.tag) return;
-    const msg = e.p.confirm ? `${e.p.label}: Aktion ausführen?` : null;
-    if (e.p.action === 'toggle') ctx.write(e.p.tag, !ctx.b(e.p.tag), msg);
-    else if (e.p.action === 'set') ctx.write(e.p.tag, e.p.value, msg);
-  },
+  // Nur lesend: Schaltflächen wechseln ausschließlich die Seite
+  click(e, ctx) { if (e.p.page) ctx.nav(e.p.page); },
 });
 
 // ---------------------------------------------------------------- Sollwert
 def({
-  type: 'setpoint', name: 'Sollwert-Eingabe', cat: 'Bedienung', w: 160, h: 44,
-  props: [{ k: 'tag', l: 'Variable (beschreibbar)', t: 'tag' }, P.label('Sollwert'), { k: 'dec', l: 'Nachkommastellen (leer = Variable)', t: 'num', d: '' }],
+  type: 'setpoint', name: 'Sollwert-Anzeige', cat: 'Anzeigen', w: 160, h: 44,
+  props: [{ k: 'tag', l: 'Variable', t: 'tag' }, P.label('Sollwert'), { k: 'dec', l: 'Nachkommastellen (leer = Variable)', t: 'num', d: '' }],
   render(e) {
     const { w, h } = e;
     return `<rect x="0" y="0" width="${w}" height="${h}" rx="6" class="setbox"/>
-      <text data-r="val" x="${w - 30}" y="${h / 2 + 6}" text-anchor="end" class="sym-value"></text>
-      <path d="M${w - 22},${h / 2 + 7} l2,-6 l9,-9 l4,4 l-9,9 z" class="pencil"/>${label(e, 'top')}`;
+      <text data-r="val" x="${w - 12}" y="${h / 2 + 6}" text-anchor="end" class="sym-value"></text>${label(e, 'top')}`;
   },
   update(g, e, ctx) { g.querySelector('[data-r=val]').textContent = e.p.tag ? ctx.f(e.p.tag, e.p.dec) : '—'; },
-  click(e, ctx) { if (e.p.tag) ctx.input(e.p.tag, e.p.label); },
 });
 
 // ---------------------------------------------------------------- Text
@@ -620,7 +601,7 @@ export const COMMON_PROPS = [
   { k: 'visInvert', l: 'Sichtbarkeit invertieren', t: 'bool', d: false },
 ];
 
-export const CATEGORIES = ['Rohre', 'Behälter', 'Wärmeerzeuger', 'Aggregate', 'Armaturen', 'Verbraucher', 'Anzeigen', 'Bedienung', 'Grafik'];
+export const CATEGORIES = ['Rohre', 'Behälter', 'Wärmeerzeuger', 'Aggregate', 'Armaturen', 'Verbraucher', 'Anzeigen', 'Navigation', 'Grafik'];
 
 export function defaults(type) {
   const s = SYMBOLS[type];

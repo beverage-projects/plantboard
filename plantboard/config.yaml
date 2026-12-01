@@ -1,5 +1,5 @@
 name: Plantboard
-version: "1.3.0"
+version: "1.4.0"
 slug: plantboard
 # Für den Verkauf: Zeile aktivieren, damit HA das fertige Image lädt (siehe VERKAUF.md)
 image: ghcr.io/beverage-projects/{arch}-plantboard

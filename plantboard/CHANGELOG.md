@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0 – Nur lesend
+- Plantboard liest ausschließlich: keine Schreibbefehle (FC5/6/15/16) mehr an Geräte – Schaltflächen wechseln nur noch Seiten, Sollwerte werden nur angezeigt
+- Option „Beschreibbar“ bei Variablen entfernt, vorhandene Projekte werden automatisch auf nur lesend umgestellt
+- Demo-Anlage ohne Bedienknöpfe
+
 ## 1.3.0 – Öffentliche Beta
 - Kostenlose Beta: 90 Tage voller Funktionsumfang ohne Schlüssel, Hinweis „Beta“ und Knopf „Feedback geben“
 - Vorlagen für Fehlermeldungen, Wünsche und Gerätelisten auf GitHub

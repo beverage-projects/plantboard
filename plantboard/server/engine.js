@@ -1,7 +1,7 @@
 'use strict';
 /**
  * Kommunikations-Engine: pollt alle Verbindungen zyklisch, hält Prozesswerte,
- * Alarme und Kurzzeit-Historie, verarbeitet Schreibbefehle.
+ * Alarme und Kurzzeit-Historie. Nur lesend – es werden keine Schreibbefehle gesendet.
  */
 const { EventEmitter } = require('events');
 const { ModbusTcpClient } = require('./modbus');
@@ -230,6 +230,7 @@ class ConnectionWorker {
   }
 
   async write(tag, value) {
+    throw new Error('Plantboard ist nur lesend – Schreiben ist deaktiviert');
     return this.exclusive(async () => {
       const client = await this.ensureClient();
       const unit = this.unitOf(tag);
@@ -517,6 +518,7 @@ class Engine extends EventEmitter {
   }
 
   async write(tagId, value) {
+    throw new Error('Plantboard ist nur lesend – Schreiben ist deaktiviert');
     const tag = this.tags.get(tagId);
     if (!tag) throw new Error('Variable nicht gefunden');
     if (!tag.writable) throw new Error(`Variable "${tag.name}" ist nicht beschreibbar`);

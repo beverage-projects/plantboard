@@ -6,7 +6,7 @@ Prozessvisualisierung (HMI) für Home Assistant mit Modbus TCP: Anlagenbilder mi
 >
 > Website: https://plantboard.beverage-projects.com · Lizenz: siehe [LICENSE](LICENSE)
 
-**Wichtig:** Plantboard ist eine Visualisierung, keine Sicherheitssteuerung. Teste Schreibzugriffe (Sollwerte, Schalten) zuerst vorsichtig und frage nur Register ab, die dein Hersteller dokumentiert.
+**Nur lesend:** Plantboard liest Werte aus und sendet keine Schreibbefehle an deine Anlage. Frage trotzdem nur Register ab, die dein Hersteller dokumentiert – manche Geräte reagieren empfindlich auf unbekannte Adressen.
 
 ## Installation
 
