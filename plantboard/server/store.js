@@ -10,7 +10,7 @@ function emptyProject() {
   const pageId = uid('p_');
   return {
     version: 1,
-    settings: { title: 'Prozessvisualisierung', startPage: pageId },
+    settings: { title: 'Prozessvisualisierung', startPage: pageId, allowControl: true },
     connections: [],
     tags: [],
     pages: [{ id: pageId, name: 'Übersicht', width: 1600, height: 900, background: '#1b2330', grid: 10, elements: [] }],

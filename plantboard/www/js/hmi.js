@@ -1,8 +1,8 @@
 // HMI: Laufzeitansicht und grafischer Editor
-import { SYMBOLS, CATEGORIES, COMMON_PROPS, defaults, previewSvg, esc } from './symbols.js';
+import { SYMBOLS, COMMON_PROPS, AREAS, paletteGroups, defaults, previewSvg, esc } from './symbols.js';
 import {
   S, on, uid, fmt, toBool, tagById, writeTag, inputTag, history, setDirty, saveProject, toast, modal, confirmDlg,
-  tagOptions, pickFile, readFile, api,
+  tagOptions, pickFile, readFile, api, fmtHa, haAct, loadHaEntities,
 } from './core.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -83,16 +83,21 @@ export function mountHmi(root, opts = {}) {
     input: () => {},
     nav: (pid) => { if (pid) showPage(pid); },
     history,
+    ha: (id) => (id ? S.ha[id] : undefined),
+    fh: (id, dec) => fmtHa(id, dec),
+    act: (entity, action, value, confirmText) => { if (!edit() && controlOk()) haAct(entity, action, value, confirmText); },
   };
+  const controlOk = () => S.project.settings.allowControl !== false;
+  const canControl = (e) => !!SYMBOLS[e.type]?.ha && !!e.p.entity && e.p.control !== false && controlOk() && (SYMBOLS[e.type].click || SYMBOLS[e.type].dialog);
 
   // ---------------- Rendern ----------------
   function elHtml(e) {
     const s = SYMBOLS[e.type];
     if (!s) return '';
     e.p = { ...defaults(e.type), ...(e.p || {}) };
-    if (s.isPipe) return `<g class="el el-pipe" data-id="${e.id}">${s.render(e)}</g>`;
+    if (s.isPipe) return `<g class="el el-pipe el-${e.type}" data-id="${e.id}">${s.render(e)}</g>`;
     const rot = Number(e.rot) || 0;
-    const clickable = !!s.click && (e.p.cmdTag || e.p.tag || e.p.action === 'page');
+    const clickable = s.ha ? canControl(e) : !!s.click && (e.p.cmdTag || e.p.tag || e.p.action === 'page');
     return `<g class="el el-${e.type} ${clickable ? 'clickable' : ''}" data-id="${e.id}" transform="translate(${e.x},${e.y})">
       <g class="rot" ${rot ? `transform="rotate(${rot} ${e.w / 2} ${e.h / 2})"` : ''}>${s.render(e)}</g>
       <rect class="hit" x="0" y="0" width="${e.w}" height="${e.h}"/></g>`;
@@ -219,23 +224,47 @@ export function mountHmi(root, opts = {}) {
     if (mb) mb.textContent = m === 'edit' ? '✓ Fertig' : '✎ Bearbeiten';
     st.sel.clear();
     cancelDraw();
-    if (m === 'edit') renderPalette();
+    if (m === 'edit') { renderPalette(); loadHaEntities(true).then(() => { if (edit()) { renderPaletteList(); renderProps(); } }); }
     renderTabs();
     renderCanvas();
     renderProps();
   }
 
   // ---------------- Palette ----------------
+  // Bereich der Palette: pro Projekt im Browser gemerkt, Vorgabe aus den Projekteinstellungen
+  const areaKey = () => `pb-area-${S.project.settings.title || 'projekt'}`;
+  function palArea() {
+    let a = null;
+    try { a = localStorage.getItem(areaKey()); } catch { /* ohne Speicher */ }
+    return a || S.project.settings.paletteArea || 'all';
+  }
+  let palQuery = '';
   function renderPalette() {
     const pal = $('.palette');
-    pal.innerHTML = CATEGORIES.map((c) => {
-      const items = Object.values(SYMBOLS).filter((s) => s.cat === c);
-      return `<div class="pcat">${esc(c)}</div><div class="pgrid">${items.map((s) => `<div class="pitem" draggable="${!s.isPipe}" data-t="${s.type}" title="${esc(s.name)}">${previewSvg(s.type)}<span>${esc(s.name)}</span></div>`).join('')}</div>`;
-    }).join('');
-    pal.querySelectorAll('.pitem').forEach((it) => {
+    const area = palArea();
+    pal.innerHTML = `<div class="pal-top">
+        <select data-pal="area" title="Bereich">${AREAS.map(([k, l]) => `<option value="${k}" ${k === area ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+        <input data-pal="q" type="search" placeholder="Symbol suchen…" value="${esc(palQuery)}">
+      </div><div class="pal-list"></div>`;
+    pal.querySelector('[data-pal=area]').addEventListener('change', (ev) => {
+      try { localStorage.setItem(areaKey(), ev.target.value); } catch { /* ohne Speicher */ }
+      renderPaletteList();
+    });
+    pal.querySelector('[data-pal=q]').addEventListener('input', (ev) => { palQuery = ev.target.value; renderPaletteList(); });
+    renderPaletteList();
+  }
+  function renderPaletteList() {
+    const list = $('.palette .pal-list');
+    const groups = paletteGroups(palArea(), palQuery);
+    const area = palArea();
+    const haBtn = area === 'zuhause' || area === 'all' ? '<button class="btn sm pal-ha" data-pal="addent">+ Aus Home Assistant hinzufügen</button>' : '';
+    list.innerHTML = haBtn + (groups.length ? groups.map(([gname, items]) => `<div class="pcat">${esc(gname)}</div><div class="pgrid">${items.map((s) => `<div class="pitem" draggable="${!s.isPipe}" data-t="${s.type}" title="${esc(s.name)}">${previewSvg(s.type)}<span>${esc(s.name)}</span></div>`).join('')}</div>`).join('')
+      : '<div class="pal-empty">Kein Symbol gefunden.</div>');
+    list.querySelector('[data-pal=addent]')?.addEventListener('click', addFromHa);
+    list.querySelectorAll('.pitem').forEach((it) => {
       it.addEventListener('click', () => {
         const t = it.dataset.t;
-        if (SYMBOLS[t].isPipe) return startDraw();
+        if (SYMBOLS[t].isPipe) return startDraw(t);
         const r = wrap.getBoundingClientRect();
         const p = toSvg(r.left + r.width / 2, r.top + r.height / 2);
         addElement(t, p.x - SYMBOLS[t].w / 2, p.y - SYMBOLS[t].h / 2);
@@ -253,15 +282,52 @@ export function mountHmi(root, opts = {}) {
     addElement(t, p.x - SYMBOLS[t].w / 2, p.y - SYMBOLS[t].h / 2);
   });
 
-  function addElement(type, x, y) {
+  function addElement(type, x, y, extra = {}) {
     const s = SYMBOLS[type];
     pushUndo();
     const pg = page();
-    const e = { id: uid('e'), type, x: snap(Math.max(0, Math.min(pg.width - s.w, x))), y: snap(Math.max(0, Math.min(pg.height - s.h, y))), w: s.w, h: s.h, rot: 0, p: defaults(type) };
+    const e = { id: uid('e'), type, x: snap(Math.max(0, Math.min(pg.width - s.w, x))), y: snap(Math.max(0, Math.min(pg.height - s.h, y))), w: s.w, h: s.h, rot: 0, p: { ...defaults(type), ...extra } };
     if (s.back) pg.elements.unshift(e); else pg.elements.push(e);
     st.sel = new Set([e.id]);
     changed(true);
     return e;
+  }
+
+  /** Symbol passend zur Entität wählen */
+  function symbolFor(x) {
+    if (x.domain === 'light') return 'ha_light';
+    if (['switch', 'input_boolean', 'fan'].includes(x.domain)) return 'ha_switch';
+    if (x.domain === 'cover') return 'ha_cover';
+    if (x.domain === 'binary_sensor') return 'ha_contact';
+    return 'ha_value';
+  }
+
+  async function addFromHa() {
+    const ents = await loadHaEntities(true);
+    if (!ents.length) return toast(S.haStatus?.mode === 'off' ? 'Home Assistant ist nicht verbunden – das geht nur, wenn Plantboard als App in Home Assistant läuft.' : 'Keine Entitäten gefunden', 'err');
+    const rows = (q) => ents.filter((x) => !q || `${x.id} ${x.name}`.toLowerCase().includes(q.toLowerCase())).slice(0, 200)
+      .map((x) => `<button type="button" class="ha-row" data-id="${esc(x.id)}"><b>${esc(x.name)}</b><span>${esc(x.id)} · ${esc(x.state)}${x.unit ? ` ${esc(x.unit)}` : ''}</span></button>`).join('') || '<p class="muted">Nichts gefunden.</p>';
+    modal({
+      title: 'Entität aus Home Assistant hinzufügen',
+      body: `<input type="search" data-q placeholder="z. B. Wohnzimmer, light., Jalousie …" autofocus><div class="ha-list">${rows('')}</div>
+        <p class="muted sm">Plantboard wählt das passende Symbol: Licht → Lampe, Schalter → Steckdose, Rollladen → Jalousie, Kontakte → Melder, alles andere → Wert.</p>`,
+      buttons: [['Schließen', null]],
+      wide: true,
+      onMount(f) {
+        const list = f.querySelector('.ha-list');
+        f.querySelector('[data-q]').addEventListener('input', (ev) => { list.innerHTML = rows(ev.target.value); });
+        list.addEventListener('click', (ev) => {
+          const b = ev.target.closest('[data-id]');
+          if (!b) return;
+          const x = ents.find((y) => y.id === b.dataset.id);
+          const t = symbolFor(x);
+          const r = wrap.getBoundingClientRect();
+          const p = toSvg(r.left + r.width / 2, r.top + r.height / 2);
+          addElement(t, p.x - SYMBOLS[t].w / 2 + (Math.random() - 0.5) * 80, p.y - SYMBOLS[t].h / 2 + (Math.random() - 0.5) * 80, { entity: x.id, label: x.name });
+          toast(`${x.name} hinzugefügt`, 'ok');
+        });
+      },
+    });
   }
 
   // ---------------- Undo ----------------
@@ -339,10 +405,10 @@ export function mountHmi(root, opts = {}) {
   }
 
   // ---------------- Rohr zeichnen ----------------
-  function startDraw() {
+  function startDraw(type = 'pipe') {
     st.sel.clear();
-    st.draw = { points: [], cursor: null };
-    hintEl.textContent = 'Rohr zeichnen: Klicken = Punkt setzen · Doppelklick/Enter = fertig · Esc = abbrechen · Shift = schräg';
+    st.draw = { points: [], cursor: null, type };
+    hintEl.textContent = `${type === 'wall' ? 'Wand' : 'Rohr'} zeichnen: Klicken = Punkt setzen · Doppelklick/Enter = fertig · Esc = abbrechen · Shift = schräg`;
     hmiEl.classList.add('drawing');
     renderProps();
     drawOverlay();
@@ -367,14 +433,15 @@ export function mountHmi(root, opts = {}) {
 
   function finishDraw() {
     const pts = st.draw.points.filter((p, i, a) => i === 0 || p[0] !== a[i - 1][0] || p[1] !== a[i - 1][1]);
+    const dtype = st.draw.type || 'pipe';
     cancelDraw();
     if (pts.length >= 2) {
       pushUndo();
-      const prev = page().elements.filter((e) => e.type === 'pipe').pop();
-      const e = { id: uid('e'), type: 'pipe', x: 0, y: 0, w: 0, h: 0, rot: 0, points: pts, p: prev ? { ...prev.p } : defaults('pipe') };
+      const prev = page().elements.filter((e) => e.type === dtype).pop();
+      const e = { id: uid('e'), type: dtype, x: 0, y: 0, w: 0, h: 0, rot: 0, points: pts, p: prev ? { ...prev.p } : defaults(dtype) };
       // Rohre hinter Aggregate legen
       const els = page().elements;
-      const idx = els.findIndex((x) => !SYMBOLS[x.type]?.back && x.type !== 'pipe');
+      const idx = els.findIndex((x) => !SYMBOLS[x.type]?.back && !SYMBOLS[x.type]?.isPipe);
       if (idx < 0) els.push(e); else els.splice(idx, 0, e);
       st.sel = new Set([e.id]);
       changed(true);
@@ -509,8 +576,72 @@ export function mountHmi(root, opts = {}) {
     if (!gEl) return;
     const e = elById(gEl.dataset.id);
     const s = e && SYMBOLS[e.type];
-    if (s && s.click && !(s.momentary && s.momentary(e))) s.click(e, ctx);
+    if (!s) return;
+    if (s.ha) {
+      if (!canControl(e)) return;
+      if (s.type === 'ha_cover') return haDialog(e);
+      return s.click(e, ctx);
+    }
+    if (s.click && !(s.momentary && s.momentary(e))) s.click(e, ctx);
   });
+
+  // Langes Drücken auf Lampe/Jalousie öffnet den Bedien-Dialog (Dimmen, Position)
+  let lpTimer = null;
+  svg.addEventListener('pointerdown', (ev) => {
+    if (edit()) return;
+    const gEl = ev.target.closest('.layer > .el');
+    const e = gEl && elById(gEl.dataset.id);
+    if (!e || !SYMBOLS[e.type]?.dialog || !canControl(e)) return;
+    const x0 = ev.clientX; const y0 = ev.clientY;
+    clearTimeout(lpTimer);
+    lpTimer = setTimeout(() => { lpTimer = null; vz.suppressClick = true; setTimeout(() => { vz.suppressClick = false; }, 500); haDialog(e); }, 550);
+    const cancel = (e2) => {
+      if (e2.type === 'pointermove' && Math.hypot(e2.clientX - x0, e2.clientY - y0) < 8) return;
+      clearTimeout(lpTimer); lpTimer = null;
+      window.removeEventListener('pointermove', cancel); window.removeEventListener('pointerup', cancel); window.removeEventListener('pointercancel', cancel);
+    };
+    window.addEventListener('pointermove', cancel); window.addEventListener('pointerup', cancel); window.addEventListener('pointercancel', cancel);
+  });
+  svg.addEventListener('contextmenu', (ev) => { if (!edit() && ev.target.closest('.layer > .el.clickable')) ev.preventDefault(); });
+
+  function haDialog(e) {
+    const id = e.p.entity;
+    const name = e.p.label || S.ha[id]?.a?.friendly_name || id;
+    if (e.type === 'ha_cover') {
+      const pos = () => Math.round(S.ha[id]?.a?.current_position ?? (S.ha[id]?.s === 'open' ? 100 : 0));
+      modal({
+        title: name,
+        body: `<div class="ha-dlg"><div class="btnrow ha-btns"><button type="button" class="btn" data-v="open">▲ Auf</button><button type="button" class="btn" data-v="stop">■ Stopp</button><button type="button" class="btn" data-v="close">▼ Ab</button></div>
+          <label class="fld"><span>Position: <b data-pv>${pos()} %</b> offen</span><input type="range" min="0" max="100" step="5" value="${pos()}" data-pos></label></div>`,
+        buttons: [['Schließen', null]],
+        keepOpen: ['open', 'stop', 'close'],
+        onMount(f) {
+          f.querySelectorAll('.ha-btns [data-v]').forEach((b) => b.addEventListener('click', () => haAct(id, b.dataset.v)));
+          const r = f.querySelector('[data-pos]');
+          r.addEventListener('input', () => { f.querySelector('[data-pv]').textContent = `${r.value} %`; });
+          r.addEventListener('change', () => haAct(id, 'position', Number(r.value)));
+        },
+      });
+      return;
+    }
+    const isLight = id.startsWith('light.');
+    const br = () => (S.ha[id]?.s === 'on' ? Math.round((S.ha[id]?.a?.brightness ?? 255) / 2.55) : 0);
+    modal({
+      title: name,
+      body: `<div class="ha-dlg"><div class="btnrow ha-btns"><button type="button" class="btn primary" data-v="on">Ein</button><button type="button" class="btn" data-v="off">Aus</button></div>
+        ${isLight ? `<label class="fld"><span>Helligkeit: <b data-pv>${br()} %</b></span><input type="range" min="0" max="100" step="5" value="${br()}" data-br></label>` : ''}</div>`,
+      buttons: [['Schließen', null]],
+      keepOpen: ['on', 'off'],
+      onMount(f) {
+        f.querySelectorAll('.ha-btns [data-v]').forEach((b) => b.addEventListener('click', () => haAct(id, b.dataset.v)));
+        const r = f.querySelector('[data-br]');
+        if (r) {
+          r.addEventListener('input', () => { f.querySelector('[data-pv]').textContent = `${r.value} %`; });
+          r.addEventListener('change', () => haAct(id, 'brightness', Number(r.value)));
+        }
+      },
+    });
+  }
 
   svg.addEventListener('dblclick', (ev) => {
     if (!edit()) { setView(null); return; }
@@ -652,6 +783,13 @@ export function mountHmi(root, opts = {}) {
       case 'tag': input = `<select id="${id}" data-k="${d.k}">${tagOptions(v)}</select>`; break;
       case 'page': input = `<select id="${id}" data-k="${d.k}"><option value="">—</option>${S.project.pages.map((p) => `<option value="${p.id}" ${p.id === v ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`; break;
       case 'sel': input = `<select id="${id}" data-k="${d.k}">${d.o.map(([o, l]) => `<option value="${esc(o)}" ${o === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`; break;
+      case 'entity': {
+        const ents = (S.haEntities || []).filter((x) => !d.dom || d.dom.includes(x.domain));
+        const hint = S.haStatus?.mode === 'off' ? '<small class="muted">Home Assistant nicht verbunden (nur in Home Assistant verfügbar)</small>' : '';
+        input = `<input id="${id}" type="search" list="dl_${d.k}" data-k="${d.k}" value="${esc(v)}" placeholder="Name oder Entität suchen …" autocomplete="off">
+          <datalist id="dl_${d.k}">${ents.map((x) => `<option value="${esc(x.id)}">${esc(x.name)} · ${esc(x.state)}${x.unit ? ` ${esc(x.unit)}` : ''}</option>`).join('')}</datalist>${hint}`;
+        break;
+      }
       case 'bool': return `<label class="chk"><input type="checkbox" data-k="${d.k}" ${v ? 'checked' : ''}> ${esc(d.l)}</label>`;
       case 'color': input = `<div class="colrow"><input type="color" data-k="${d.k}" value="${esc(/^#[0-9a-f]{6}$/i.test(v) ? v : '#000000')}"><input type="text" data-k="${d.k}" value="${esc(v)}"></div>`; break;
       case 'num': input = `<input id="${id}" type="number" step="any" data-k="${d.k}" value="${esc(v)}">`; break;
@@ -668,7 +806,7 @@ export function mountHmi(root, opts = {}) {
     if (!sel.length) {
       const pg = page();
       propsEl.innerHTML = `<div class="ph">Seite „${esc(pg.name)}“</div>
-        <p class="muted">Symbol aus der Palette anklicken oder auf die Zeichenfläche ziehen. „Rohrleitung“ wählen, um Rohre per Klick zu zeichnen.</p>
+        <p class="muted">Symbol aus der Palette anklicken oder auf die Zeichenfläche ziehen. „Rohrleitung“ oder „Wand“ wählen, um per Klick zu zeichnen. Im Bereich „Zuhause“ fügt „+ Aus Home Assistant“ Entitäten mit passendem Symbol ein.</p>
         <div class="kbd-help"><b>Tastatur</b><br>Entf – löschen · Strg+D – duplizieren<br>Strg+C/V – kopieren/einfügen · Pfeile – verschieben<br>Strg+Z/Y – rückgängig/wiederholen · Strg+S – speichern<br>Shift+Klick / Rahmen ziehen – Mehrfachauswahl<br>Doppelklick auf Rohr – Knick einfügen · auf Punkt – Punkt löschen</div>
         <div class="stats">${pg.elements.length} Elemente · ${pg.width}×${pg.height} px</div>`;
       return;
@@ -920,6 +1058,7 @@ export function mountHmi(root, opts = {}) {
   const offs = [
     on('values', updateValues),
     on('alarms', updateValues),
+    on('ha', updateValues),
     on('project', () => { if (!S.project.pages.find((p) => p.id === st.pageId)) st.pageId = S.project.settings.startPage; renderTabs(); renderCanvas(); renderProps(); }),
   ];
   // Trends regelmäßig neu zeichnen (Zeitachse läuft weiter)

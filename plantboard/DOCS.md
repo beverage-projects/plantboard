@@ -2,9 +2,29 @@
 
 Prozessvisualisierung (HMI/SCADA) direkt in Home Assistant. Anlagen wie Heizungen, Lüftungen oder Wasseraufbereitungen werden grafisch dargestellt: Behälter mit Füllstand, Pufferspeicher mit Temperaturschichtung, Pumpen und Lüfter mit drehendem Laufrad, Ventile und 3-Wege-Mischer, Rohrleitungen mit animiertem Durchfluss und temperaturabhängiger Farbe, Messwerte, Trends und Alarme.
 
-**Nur lesend:** Plantboard liest ausschließlich (FC1–FC4) und sendet keinerlei Schreibbefehle an Geräte. Sollwerte werden angezeigt, aber nicht verändert.
+**Modbus nur lesend:** Plantboard liest Modbus-Geräte ausschließlich (FC1–FC4) und sendet keinerlei Schreibbefehle an sie. Bedienbar sind nur Grundriss-Symbole – und zwar über Home Assistant.
 
 Die Prozessdaten kommen über **Modbus TCP** von SPS, Reglern, Gateways oder Zählern.
+
+## Zuhause: Grundriss mit Home Assistant
+
+Im Editor den Bereich **Zuhause (Grundriss)** wählen:
+
+1. **Räume** aufziehen (Name, optional Temperatur und Luftfeuchte), **Wände** per Klick zeichnen, **Türen** und **Fenster** setzen (drehen über „Drehung“). Alternativ einen vorhandenen Grundriss als **Bild** hinterlegen.
+2. **+ Aus Home Assistant hinzufügen**: Entität suchen – Plantboard wählt das passende Symbol (Licht → Lampe, Schalter → Steckdose, Rollladen → Jalousie, Kontakt → Melder, sonst Wert).
+3. In der Anzeige: **Tippen** schaltet Lampen und Steckdosen, **langes Drücken** öffnet Dimmen bzw. Auf/Stopp/Ab und Position. Jalousien öffnen den Dialog direkt.
+
+**Sicherheit:** Plantboard ruft ausschließlich die normalen Home-Assistant-Dienste auf (z. B. `light.toggle`, `cover.close_cover`) – nur für Entitäten, die als bedienbares Symbol im Projekt liegen. Unter **Projekt → Home Assistant** lässt sich die Bedienung ganz abschalten, je Symbol über „Bedienung erlauben“. Jede Bedienung steht im Protokoll der App. **Modbus bleibt immer nur lesend.**
+
+Die Verbindung nutzt den eingebauten Home-Assistant-Zugang der App (kein Token nötig). Den Status siehst du unter **Projekt → Home Assistant**.
+
+## Symbole und Bereiche
+
+Im Editor wählst du oben in der Palette den **Bereich**: Heizungsanlage, Brauerei oder nur allgemeine Symbole. Aktoren (Pumpen, Ventile, Mischer), Sensoren (Messstellen), Anzeigen und Grafik stehen in jedem Bereich zur Verfügung. Über das **Suchfeld** findest du jedes Symbol per Namen.
+
+**Brauerei:** Gärtank (ZKG), Drucktank (BBT), Lagertank liegend, Maischbottich, Läuterbottich, Würzepfanne, Whirlpool, Würzekühler, Schrotmühle, Malzsilo, Förderschnecke. Behälter zeigen Füllstand (Farbe nach Medium), Temperatur und – wo vorhanden – Druck am Manometer. Kühl- und Heizzonen leuchten, wenn die zugeordnete Variable EIN ist; Rührwerk, Hackwerk, Mühle und Schnecke bewegen sich, solange die Rückmeldung „läuft“ EIN ist.
+
+**Demo-Brauerei:** Projekt → *Demo-Brauerei laden* zeigt Sudhaus und Gärkeller mit dem eingebauten Simulator (ein Sud alle 6 Minuten).
 
 ## Anzeige: Zoomen und Kiosk
 

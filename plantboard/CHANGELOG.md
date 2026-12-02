@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.6.0 – Zuhause
+- Neuer Bereich „Zuhause (Grundriss)“: Räume (mit Temperatur/Luftfeuchte), Wände zum Zeichnen, Türen und Fenster mit Kontaktanzeige
+- Smart-Home-Symbole mit Home-Assistant-Entitäten: Lampe (Lichtschein, Helligkeit), Schalter/Steckdose (mit Leistung), Jalousie/Rollladen (Position), Kontakt/Melder (Tür, Fenster, Bewegung, Rauch, Wasser), Entitätswert
+- Bedienung über Home Assistant: Tippen schaltet, langes Drücken öffnet Dimmen bzw. Auf/Stopp/Ab/Position – Plantboard ruft nur Home-Assistant-Dienste auf
+- Bedienung im Projekt abschaltbar (z. B. für Wandtablets) und je Symbol sperrbar; nur im Projekt platzierte Entitäten sind bedienbar
+- „+ Aus Home Assistant hinzufügen“: Entität suchen, passendes Symbol wird automatisch gewählt
+- Live-Zustände per Home-Assistant-WebSocket (Fallback: Abfrage alle 3 s)
+- Modbus bleibt unverändert nur lesend
+
+## 1.5.0 – Brauerei
+- Neue Brauerei-Symbole: Gärtank (ZKG) mit drei Kühlzonen und Manometer, Drucktank (BBT) mit Karbonisierung, liegender Lagertank, Maischbottich mit Rührwerk und Heizmantel, Läuterbottich mit Senkboden und höhenverstellbarem Hackwerk, Würzepfanne mit Innenkocher und Brüden, Whirlpool, Würzekühler, Schrotmühle, Malzsilo, Förderschnecke
+- Rührwerksbehälter mit Heizspirale (allgemein nutzbar)
+- Füllstand mit wählbarem Medium (Würze, Bier, Maische, Wasser, Malz, Hefe, CIP-Lauge)
+- Messstelle statt Fühler: TI, PI, FI, LI, QI (pH, °P), SI und weitere
+- Palette mit Bereichen (Heizungsanlage, Brauerei, Allgemein), Gruppen Aktoren/Sensoren/Anzeigen und Suchfeld
+- Demo-Brauerei mit Simulator (Sudhaus im Zeitraffer, Gär- und Lagerkeller) unter Projekt → Demo-Brauerei laden
+
 ## 1.4.2
 - Neue Beschreibung mit Screenshots (Anlage, Editor, Trends, Variablen, Verbindungen)
 - Dokumentation zu Zoom und Kiosk ergänzt

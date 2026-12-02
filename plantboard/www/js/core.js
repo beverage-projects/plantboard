@@ -11,6 +11,9 @@ export const S = {
   hist: new Map(),
   live: 'connecting',
   license: null,
+  ha: {},
+  haStatus: { mode: 'off' },
+  haEntities: null,
 };
 
 const subs = {};
@@ -135,6 +138,7 @@ export function startLive() {
     const d = JSON.parse(m.data);
     S.values = d.values; S.status = d.status; S.alarms = d.alarms;
     if (d.license) { S.license = d.license; emit('license', d.license); }
+    if (d.ha) { S.ha = d.ha; S.haStatus = d.hastatus || S.haStatus; emit('ha', d.ha); emit('hastatus', S.haStatus); }
     errors = 0; setLive('ok');
     emit('values', d.values); emit('status', d.status); emit('alarms', d.alarms);
   });
@@ -148,6 +152,13 @@ export function startLive() {
   es.addEventListener('status', (m) => { S.status = JSON.parse(m.data); emit('status', S.status); });
   es.addEventListener('alarms', (m) => { S.alarms = JSON.parse(m.data); emit('alarms', S.alarms); });
   es.addEventListener('license', (m) => { S.license = JSON.parse(m.data); emit('license', S.license); });
+  es.addEventListener('ha', (m) => {
+    lastMsg = Date.now();
+    const d = JSON.parse(m.data);
+    for (const k in d) { if (d[k]) S.ha[k] = d[k]; else delete S.ha[k]; }
+    emit('ha', d);
+  });
+  es.addEventListener('hastatus', (m) => { S.haStatus = JSON.parse(m.data); emit('hastatus', S.haStatus); });
   es.onerror = () => {
     errors++;
     setLive('error');
@@ -158,7 +169,13 @@ export function startLive() {
 function startPolling() {
   const tick = async () => {
     try {
-      const [v, st, al, li] = await Promise.all([api('GET', 'api/values'), api('GET', 'api/status'), api('GET', 'api/alarms'), api('GET', 'api/license')]);
+      const [v, st, al, li, ha] = await Promise.all([api('GET', 'api/values'), api('GET', 'api/status'), api('GET', 'api/alarms'), api('GET', 'api/license'), api('GET', 'api/ha/states').catch(() => null)]);
+      if (ha) {
+        const hc = {};
+        for (const k in ha.states) if (JSON.stringify(S.ha[k]) !== JSON.stringify(ha.states[k])) hc[k] = ha.states[k];
+        S.ha = ha.states; S.haStatus = ha.status;
+        if (Object.keys(hc).length) emit('ha', hc);
+      }
       if (JSON.stringify(li) !== JSON.stringify(S.license)) { S.license = li; emit('license', li); }
       const changes = {};
       for (const k in v) if (!S.values[k] || S.values[k].ts !== v[k].ts) changes[k] = v[k];
@@ -173,6 +190,36 @@ function startPolling() {
 }
 
 function setLive(s) { if (S.live !== s) { S.live = s; emit('live', s); } }
+
+// ---------- Home Assistant ----------
+/** Formatiert den Zustand einer Entität (Zahl mit Einheit, sonst Text) */
+export function fmtHa(id, dec) {
+  const e = S.ha[id];
+  if (!e) return id ? '###' : '—';
+  if (['unavailable', 'unknown'].includes(e.s)) return '—';
+  const num = Number(e.s);
+  const unit = e.a.unit_of_measurement ? ` ${e.a.unit_of_measurement}` : '';
+  if (e.s !== '' && isFinite(num)) {
+    const d = dec === '' || dec == null ? (Number.isInteger(num) ? 0 : 1) : Number(dec);
+    return num.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d }) + unit;
+  }
+  const TXT = { on: 'an', off: 'aus', open: 'offen', closed: 'zu', opening: 'öffnet …', closing: 'schließt …', home: 'zuhause', not_home: 'abwesend', locked: 'verriegelt', unlocked: 'offen' };
+  return (TXT[e.s] || e.s) + (unit && TXT[e.s] ? '' : unit);
+}
+
+/** Lädt die Liste der Home-Assistant-Entitäten (für Auswahlfelder) */
+export async function loadHaEntities(force) {
+  if (S.haEntities && !force) return S.haEntities;
+  try { const r = await api('GET', 'api/ha/entities'); S.haEntities = r.entities; S.haStatus = r.status; } catch { S.haEntities = []; }
+  return S.haEntities;
+}
+
+/** Bedienung über einen Home-Assistant-Dienst (Prüfung erfolgt im Server) */
+export async function haAct(entity, action, value, confirmText) {
+  if (!entity) return toast('Keine Entität zugeordnet', 'err');
+  if (confirmText && !(await confirmDlg(confirmText, 'Ausführen'))) return;
+  try { await api('POST', 'api/ha/act', { entity, action, value }); } catch (e) { toast(e.message, 'err'); }
+}
 
 // ---------- Schreiben ----------
 export async function writeTag(tagId, value, confirmText) {

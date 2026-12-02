@@ -299,3 +299,94 @@ svg.cv { user-select: none; -webkit-user-select: none; touch-action: none; font-
 @media (pointer: coarse) { .zb { width: 46px; height: 46px; } }
 .editing .kbtn, .kiosk .kbtn { display: none; }
 .kbtn { margin-right: 6px; }
+
+/* Brauerei- & Prozesssymbole */
+.stub { stroke: #94a3b8; stroke-width: 3; stroke-linecap: round; }
+.stub.hot { stroke: #ef4444; stroke-width: 2.5; }
+.leg { stroke: #94a3b8; stroke-width: 2.5; }
+.shaft { stroke: #cbd5e1; stroke-width: 2.5; }
+.paddle { fill: none; stroke: #cbd5e1; stroke-width: 4; stroke-linecap: round; }
+.knife { stroke: #cbd5e1; stroke-width: 1.6; }
+.prop { fill: #cbd5e1; }
+.stirrer { transform-box: fill-box; transform-origin: center; }
+.stir-on { animation: stir 1.2s linear infinite; }
+@keyframes stir { 0% { transform: scaleX(1); } 25% { transform: scaleX(.05); } 50% { transform: scaleX(-1); } 75% { transform: scaleX(-.05); } 100% { transform: scaleX(1); } }
+.st-run .paddle, .st-run .knife, .st-run .shaft { stroke: #4ade80; } .st-run .prop { fill: #4ade80; }
+.zone { fill: #334155; fill-opacity: .55; stroke: #64748b; stroke-width: 1; transition: fill .4s, stroke .4s; }
+.zone.cool.on { fill: #3b82f6; fill-opacity: .8; stroke: #93c5fd; }
+.zone.heat.on { fill: #ef4444; fill-opacity: .8; stroke: #fca5a5; }
+.coil { fill: none; stroke: #64748b; stroke-width: 2.2; transition: stroke .4s; }
+.coil.on { stroke: #ef4444; }
+.gauge-face { fill: #0f172a; stroke: #94a3b8; stroke-width: 1.5; }
+.gauge-needle { stroke: #f8fafc; stroke-width: 1.6; stroke-linecap: round; }
+.grain { fill: #7c4a14; opacity: .95; }
+.falsebottom { stroke: #cbd5e1; stroke-width: 1.5; stroke-dasharray: 5 3; }
+.tubes { stroke: #fca5a5; stroke-width: 1; opacity: .7; }
+.spreader { fill: #94a3b8; }
+.trub { fill: #78350f; opacity: .9; }
+.swirl { fill: none; stroke: #fef3c7; stroke-width: 1.4; opacity: .55; stroke-dasharray: 10 8; }
+.swirl-on .swirl { animation: swirl 1.4s linear infinite; opacity: .85; }
+@keyframes swirl { to { stroke-dashoffset: -36; } }
+.inlet-arrow { fill: none; stroke: #fbbf24; stroke-width: 1.6; }
+.bubbles circle { fill: #fef9c3; opacity: 0; }
+.boil .bubbles circle, .co2-on .bubbles.co2 circle { animation: bubble 1.6s linear infinite; }
+@keyframes bubble { 0% { transform: translateY(0); opacity: 0; } 20% { opacity: .9; } 100% { transform: translateY(var(--rise, -30px)); opacity: 0; } }
+.steam { fill: none; stroke: #e2e8f0; stroke-width: 1.4; opacity: 0; }
+.boil .steam { animation: steam 2s ease-out infinite; }
+@keyframes steam { 0% { opacity: 0; transform: translateY(0); } 30% { opacity: .7; } 100% { opacity: 0; transform: translateY(-10px); } }
+.port { stroke-width: 4; stroke-linecap: round; transition: stroke .6s; }
+.plates line { stroke: #94a3b8; stroke-width: 2; }
+.st-run .plates line { stroke: #4ade80; }
+.hopper { fill: #d6b370; fill-opacity: .85; stroke: #94a3b8; stroke-width: 1.5; }
+.roller { fill: #334155; stroke: #cbd5e1; stroke-width: 2; }
+.spoke { stroke: #cbd5e1; stroke-width: 1.5; }
+.st-run .roller { stroke: #4ade80; } .st-run .spoke { stroke: #4ade80; }
+.spin.ccw { animation-direction: reverse; }
+.screw { fill: none; stroke: #cbd5e1; stroke-width: 2.2; }
+.screw.on { animation: screw .8s linear infinite; }
+.screw.rev.on { animation-direction: reverse; }
+@keyframes screw { to { transform: translateX(var(--pitch, 16px)); } }
+.st-run .screw { stroke: #4ade80; }
+/* Palette: Bereich + Suche */
+.pal-top { position: sticky; top: -8px; background: var(--panel); padding: 8px 0 6px; z-index: 2; display: flex; flex-direction: column; gap: 6px; }
+.pal-top select, .pal-top input { width: 100%; }
+.pal-empty { color: var(--muted); font-size: 12px; padding: 10px 2px; }
+/* Zuhause: Grundriss & Smart Home */
+.room-name { fill: #e2e8f0; font-size: 15px; font-weight: 600; }
+.room-vals { fill: #94a3b8; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.door-leaf { stroke: #e2e8f0; stroke-width: 3; stroke-linecap: round; transition: stroke .3s; }
+.door-arc { fill: none; stroke: #64748b; stroke-width: 1.2; stroke-dasharray: 4 3; }
+.is-open .door-leaf { stroke: #ef4444; }
+.win-frame { fill: none; stroke: #94a3b8; stroke-width: 1.5; transition: stroke .3s; }
+.win-glass { stroke: #7dd3fc; stroke-width: 2; }
+.is-open .win-frame { stroke: #ef4444; stroke-width: 2.5; } .is-open .win-glass { stroke: #fca5a5; }
+.is-open .sym-value { fill: #fca5a5; }
+.glow { opacity: 0; transition: opacity .4s; pointer-events: none; }
+.bulb { fill: #334155; stroke: #94a3b8; stroke-width: 2; transition: fill .3s, stroke .3s; }
+.bulb-x { stroke: #94a3b8; stroke-width: 1.5; }
+.is-on .bulb { fill: var(--on, #fde047); stroke: #fef9c3; } .is-on .bulb-x { stroke: #713f12; }
+.sw-rocker { fill: #0f172a; stroke: #94a3b8; stroke-width: 1.5; }
+.sw-knob { fill: #94a3b8; transition: y .25s; }
+.sw-hole { fill: #94a3b8; }
+.st-run .sw-knob, .st-run .sw-hole { fill: #4ade80; } .st-run .sw-rocker { stroke: #4ade80; }
+.cover-glass { fill: #0c4a6e; fill-opacity: .55; }
+.cover-fill { fill: #475569; }
+.cover-slats line { stroke: #94a3b8; stroke-width: 1; }
+.cover-frame { fill: none; stroke: #cbd5e1; stroke-width: 2; }
+.moving .cover-frame { stroke: #38bdf8; animation: blinkop 1s steps(1) infinite; }
+.contact-dot { fill: #22c55e; transition: fill .3s; }
+.contact-l { fill: #cbd5e1; font-size: 12.5px; font-weight: 500; }
+.contact-s { fill: #e2e8f0; font-size: 12.5px; font-weight: 600; }
+.c-warn .contact-dot { fill: #ef4444; } .c-warn .statebox { fill: #4a1717; }
+.c-info .contact-dot { fill: #f59e0b; } .c-info .statebox { fill: #422c06; }
+.c-alarm .contact-dot { fill: #ef4444; } .c-alarm .statebox { fill: #7f1d1d; animation: faultblink 1s steps(1) infinite; }
+.bad .contact-dot { fill: #475569; }
+.bad .bulb { stroke-dasharray: 3 3; }
+.pal-ha { width: 100%; margin: 8px 0 2px; }
+.ha-list { max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.ha-row { text-align: left; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; color: var(--text); cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.ha-row:hover { border-color: var(--accent); }
+.ha-row span { color: var(--muted); font-size: 12px; }
+.ha-dlg .btnrow { margin-bottom: 14px; }
+.ha-dlg .btn { min-width: 86px; min-height: 42px; font-size: 15px; }
+.ha-dlg input[type=range] { width: 100%; height: 32px; }

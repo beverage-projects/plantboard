@@ -512,10 +512,16 @@ export function mountProject(root) {
           <label class="fld"><span>Startseite</span><select data-k="startPage">${opt(p.pages.map((x) => [x.id, x.name]), p.settings.startPage)}</select></label>
           <div class="kv"><span>Seiten</span>${p.pages.length}</div><div class="kv"><span>Verbindungen</span>${p.connections.length}</div><div class="kv"><span>Variablen</span>${p.tags.length}</div>
         </div>
+        <div class="card"><div class="card-h"><b>Home Assistant</b><span class="badge ${S.haStatus.mode === 'ws' || S.haStatus.mode === 'poll' ? 'ok' : S.haStatus.mode === 'off' ? '' : 'err'}">${{ ws: 'verbunden (live)', poll: 'verbunden', off: 'nicht verfügbar', connecting: 'verbinde …' }[S.haStatus.mode] || 'Fehler'}</span></div>
+          <p class="muted">Grundriss-Symbole (Bereich „Zuhause“) zeigen Home-Assistant-Entitäten an. Lampen, Schalter und Jalousien lassen sich über Home Assistant bedienen – Plantboard ruft dafür nur die normalen Home-Assistant-Dienste auf. Modbus bleibt immer nur lesend.</p>
+          <label class="chk"><input type="checkbox" data-kb="allowControl" ${p.settings.allowControl !== false ? 'checked' : ''}> Bedienung über Home Assistant erlauben</label>
+          <p class="muted sm">Ausschalten, wenn diese Anzeige nur informieren soll (z. B. Wandtablet im Flur). Einzelne Symbole lassen sich zusätzlich im Editor sperren.</p>
+          ${S.haStatus.error ? `<p class="sm err">${esc(S.haStatus.error)}</p>` : ''}
+        </div>
         <div class="card"><div class="card-h"><b>Sichern &amp; Wiederherstellen</b></div>
           <p class="muted">Das Projekt liegt in <code>/data/project.json</code> und ist Teil der Home-Assistant-Backups.</p>
           <div class="btnrow"><button class="btn" data-a="export">Projekt exportieren (JSON)</button><button class="btn" data-a="import">Projekt importieren…</button></div>
-          <div class="btnrow"><button class="btn danger" data-a="demo">Demo-Heizungsanlage laden</button></div>
+          <div class="btnrow"><button class="btn danger" data-a="demo">Demo-Heizungsanlage laden</button><button class="btn danger" data-a="demo-brew">Demo-Brauerei laden</button></div>
         </div>
         <div class="card"><div class="card-h"><b>Vollbild / Wandtablet</b></div>
           <p class="muted">Anzeige ohne Menü (Kiosk-Modus). Über Home Assistant (Ingress) oder – falls in der App-Konfiguration freigegeben – direkt über Port 8099.</p>
@@ -558,6 +564,8 @@ export function mountProject(root) {
   }
 
   root.addEventListener('change', async (ev) => {
+    const kb = ev.target.dataset.kb;
+    if (kb) { S.project.settings[kb] = ev.target.checked; await saveProject(); return; }
     const k = ev.target.dataset.k;
     if (!k) return;
     S.project.settings[k] = ev.target.value;
@@ -587,14 +595,15 @@ export function mountProject(root) {
         await saveProject('Projekt importiert');
       } catch (e) { toast(e.message, 'err'); }
     }
-    if (a === 'demo') {
-      if (!(await confirmDlg('Aktuelles Projekt durch die Demo-Heizungsanlage ersetzen? (Vorher exportieren!)', 'Demo laden'))) return;
-      await api('POST', 'api/demo');
+    if (a === 'demo' || a === 'demo-brew') {
+      const brew = a === 'demo-brew';
+      if (!(await confirmDlg(`Aktuelles Projekt durch die ${brew ? 'Demo-Brauerei' : 'Demo-Heizungsanlage'} ersetzen? (Vorher exportieren!)`, 'Demo laden'))) return;
+      await api('POST', 'api/demo', { kind: brew ? 'brauerei' : 'heizung' });
       await loadProject();
       toast('Demo geladen', 'ok');
     }
   });
-  const offs = [on('project', render), on('license', render)];
+  const offs = [on('project', render), on('license', render), on('hastatus', render)];
   render();
   return { destroy: () => offs.forEach((f) => f()) };
 }

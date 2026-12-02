@@ -11,12 +11,13 @@ const log = require('./log');
 const { Store, normalize } = require('./store');
 const { Engine, testConnection } = require('./engine');
 const { HaPublisher } = require('./ha');
+const { HassClient, hassConfig } = require('./hass');
 const { HeatingSimulator } = require('./simulator');
-const { demoProject } = require('./demo');
+const { demoProject, breweryProject } = require('./demo');
 const { LicenseManager } = require('./license');
 const PRODUCT = require('./product');
 
-const VERSION = '1.4.2';
+const VERSION = '1.6.0';
 const DATA_DIR = process.env.DATA_DIR || '/data';
 const PORT = Number(process.env.PORT) || 8099;
 const WWW = path.resolve(__dirname, '..', 'www');
@@ -84,6 +85,22 @@ function broadcast(event, data) {
 engine.on('values', (v) => broadcast('values', v));
 engine.on('status', (s) => broadcast('status', s));
 engine.on('alarms', (a) => broadcast('alarms', a));
+
+// ---------- Home Assistant (Zustände lesen, Dienste aufrufen) ----------
+const HA_CONTROL_TYPES = new Set(['ha_light', 'ha_switch', 'ha_cover']);
+let hass = null;
+const hcfg = hassConfig();
+if (hcfg) {
+  hass = new HassClient(hcfg);
+  hass.on('changes', (c) => broadcast('ha', c));
+  hass.on('status', (st) => broadcast('hastatus', st));
+}
+/** Darf diese Entität bedient werden? Nur wenn Bedienung erlaubt ist und ein bedienbares Symbol sie im Projekt nutzt */
+function controlAllowed(entityId) {
+  if (project.settings.allowControl === false) return 'Bedienung ist in den Projekteinstellungen ausgeschaltet';
+  const used = project.pages.some((pg) => pg.elements.some((e) => HA_CONTROL_TYPES.has(e.type) && e.p?.entity === entityId && e.p?.control !== false));
+  return used ? '' : 'Diese Entität ist im Projekt nicht zur Bedienung freigegeben';
+}
 setInterval(() => { for (const res of clients) res.write(`event: ping\ndata: ${Date.now()}\n\n`); }, 10000);
 
 // ---------- Helfer ----------
@@ -144,7 +161,7 @@ async function handleApi(req, res, url) {
   const route = `${req.method} ${url.pathname.replace(/\/+$/, '')}`;
   switch (route) {
     case 'GET /api/info':
-      return send(res, 200, { version: VERSION, product: PRODUCT.name, simulator: !!simulator, haPublish: !!ha, haPrefix: options.ha_entity_prefix });
+      return send(res, 200, { version: VERSION, product: PRODUCT.name, simulator: !!simulator, haPublish: !!ha, haPrefix: options.ha_entity_prefix, hass: !!hass });
     case 'GET /api/license':
       return send(res, 200, lic.check());
     case 'POST /api/license': {
@@ -166,8 +183,26 @@ async function handleApi(req, res, url) {
       return send(res, 200, { ok: true, project });
     }
     case 'POST /api/demo': {
-      applyProject(demoProject());
+      const kind = (await readBody(req).catch(() => ({})))?.kind;
+      applyProject(kind === 'brauerei' ? breweryProject() : demoProject());
       return send(res, 200, { ok: true, project });
+    }
+    case 'GET /api/ha/states':
+      return send(res, 200, { states: hass ? hass.snapshot() : {}, status: hass ? hass.status : { mode: 'off' } });
+    case 'GET /api/ha/entities':
+      return send(res, 200, { entities: hass ? hass.entities() : [], status: hass ? hass.status : { mode: 'off' } });
+    case 'POST /api/ha/act': {
+      if (!hass) return send(res, 503, { error: 'Keine Verbindung zu Home Assistant' });
+      const body = await readBody(req);
+      const why = controlAllowed(body.entity);
+      if (why) return send(res, 403, { error: why });
+      try {
+        const r = await hass.act(body.entity, body.action, body.value);
+        log.info(`Bedienung: ${r.domain}.${r.service} → ${body.entity}${body.value !== undefined ? ` (${body.value})` : ''}`);
+        return send(res, 200, { ok: true });
+      } catch (e) {
+        return send(res, 400, { error: e.message });
+      }
     }
     case 'GET /api/values':
       return send(res, 200, engine.getValues());
@@ -214,7 +249,7 @@ async function handleApi(req, res, url) {
         'X-Accel-Buffering': 'no',
       });
       res.write('retry: 2000\n\n');
-      res.write(`event: init\ndata: ${JSON.stringify({ values: engine.getValues(), status: engine.getStatus(), alarms: engine.getAlarms(), license: lic.state() })}\n\n`);
+      res.write(`event: init\ndata: ${JSON.stringify({ values: engine.getValues(), status: engine.getStatus(), alarms: engine.getAlarms(), license: lic.state(), ha: hass ? hass.snapshot() : {}, hastatus: hass ? hass.status : { mode: 'off' } })}\n\n`);
       clients.add(res);
       req.on('close', () => clients.delete(res));
       return undefined;
@@ -243,6 +278,7 @@ async function main() {
     try { await simulator.start(Number(process.env.SIM_PORT) || 5020); } catch (e) { log.error('Simulator-Start fehlgeschlagen:', e.message); simulator = null; }
   }
   engine.apply(project);
+  if (hass) hass.start();
   server.listen(PORT, () => log.info(`Plantboard ${VERSION} läuft auf Port ${PORT}`));
 }
 
@@ -251,6 +287,7 @@ function shutdown() {
   engine.stopAll();
   if (simulator) simulator.stop();
   if (ha) ha.stop();
+  if (hass) hass.stop();
   server.close();
   setTimeout(() => process.exit(0), 300);
 }

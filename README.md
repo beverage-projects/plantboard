@@ -6,7 +6,7 @@ Prozessvisualisierung (HMI) für Home Assistant mit Modbus TCP: Anlagenbilder mi
 >
 > Website: https://plantboard.beverage-projects.com · Lizenz: siehe [LICENSE](LICENSE)
 
-**Nur lesend:** Plantboard liest Werte aus und sendet keine Schreibbefehle an deine Anlage. Frage trotzdem nur Register ab, die dein Hersteller dokumentiert – manche Geräte reagieren empfindlich auf unbekannte Adressen.
+**Modbus nur lesend:** Plantboard liest Anlagenwerte nur aus und sendet keine Schreibbefehle an Modbus-Geräte. Lampen, Schalter und Jalousien im Grundriss werden über Home Assistant bedient. Frage trotzdem nur Register ab, die dein Hersteller dokumentiert – manche Geräte reagieren empfindlich auf unbekannte Adressen.
 
 ![Plantboard – Anlagenbild einer Heizzentrale mit Live-Werten](docs/screenshots/anlage.jpg)
 
@@ -14,9 +14,11 @@ Prozessvisualisierung (HMI) für Home Assistant mit Modbus TCP: Anlagenbilder mi
 
 - **Anlagenbilder wie in der Gebäudeleittechnik** – Kessel, Pufferspeicher, Pumpen, Mischer, Wärmetauscher, Heizkörper, Rohrleitungen mit animiertem Durchfluss und Temperaturfarben
 - **Modbus TCP** – mehrere Verbindungen, Coils, Inputs, Input- und Holding-Register, alle gängigen Datentypen und Wortreihenfolgen, CSV-Import
+- **Zuhause** – Grundriss mit Räumen, Wänden, Türen und Fenstern; Lampen, Steckdosen, Jalousien und Kontakte aus Home Assistant, live und bedienbar
+- **Heizung und Brauerei** – Symbolbereiche für Heizungsanlagen und Brauereien (Gärtank, Läuterbottich, Würzepfanne, Whirlpool, Würzekühler …), Demo-Brauerei inklusive
 - **Grafischer Editor im Browser** – Symbole per Klick platzieren, Rohre zeichnen, ohne YAML und ohne Programmieren
 - **Trends, Alarme, Kiosk-Ansicht** für Wandtablets, Werte optional als Home-Assistant-Sensoren
-- **Nur lesend** – Plantboard sendet keine Befehle an deine Anlage
+- **Modbus nur lesend** – Anlagen werden nie verstellt; geschaltet wird nur im Grundriss über Home Assistant
 - **Läuft komplett lokal**, Demo-Heizung mit eingebautem Simulator zum Ausprobieren
 
 ## Screenshots
@@ -24,6 +26,10 @@ Prozessvisualisierung (HMI) für Home Assistant mit Modbus TCP: Anlagenbilder mi
 | Grafischer Editor | Trends & Kennwerte |
 | --- | --- |
 | ![Editor mit Symbolpalette und Eigenschaften](docs/screenshots/editor.jpg) | ![Trendkurven, Rundinstrumente und Balkenanzeige](docs/screenshots/trends.jpg) |
+| **Zuhause: Grundriss** | **Grundriss bearbeiten** |
+| ![Grundriss mit Lampen, Jalousien und Kontakten](docs/screenshots/zuhause.jpg) | ![Editor mit Bereich Zuhause](docs/screenshots/zuhause-editor.jpg) |
+| **Brauerei: Sudhaus** | **Brauerei: Gär- & Lagerkeller** |
+| ![Sudhaus mit Maischbottich, Läuterbottich, Würzepfanne, Whirlpool und Würzekühler](docs/screenshots/brauerei-sudhaus.jpg) | ![Gärtanks mit Kühlzonen, Drucktank und Lagertank](docs/screenshots/brauerei-keller.jpg) |
 | **Variablen / Register** | **Modbus-Verbindungen** |
 | ![Variablenliste mit Live-Werten](docs/screenshots/variablen.jpg) | ![Verbindungsübersicht](docs/screenshots/verbindungen.jpg) |
 
