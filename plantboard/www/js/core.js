@@ -58,6 +58,20 @@ export async function saveProject(msg = 'Gespeichert') {
 export function setDirty(d = true) { S.dirty = d; emit('dirty', d); }
 
 // ---------- Werte ----------
+/** Home-Assistant-Entitäten können überall statt einer Modbus-Variable stehen: Kennung „ha:<entity_id>“ */
+export const isHa = (id) => typeof id === 'string' && id.startsWith('ha:');
+const HA_ON = new Set(['on', 'open', 'opening', 'closing', 'home', 'unlocked', 'playing', 'heat', 'cool', 'true']);
+/** Wert einer HA-Entität: Zahl, sonst true/false für Ein/Aus-Zustände, sonst Text */
+export function haValue(id) {
+  const e = S.ha[id.slice(3)];
+  if (!e || ['unavailable', 'unknown', ''].includes(e.s)) return undefined;
+  const num = Number(e.s);
+  if (isFinite(num)) return num;
+  if (HA_ON.has(e.s)) return true;
+  if (['off', 'closed', 'not_home', 'locked', 'idle', 'paused', 'false', 'standby'].includes(e.s)) return false;
+  return e.s;
+}
+export const haGood = (id) => haValue(id) !== undefined;
 export function toBool(v) {
   if (typeof v === 'boolean') return v;
   if (v == null) return false;
@@ -66,6 +80,7 @@ export function toBool(v) {
 }
 
 export function fmt(id, dec) {
+  if (isHa(id)) return fmtHa(id.slice(3), dec);
   const t = tagById(id);
   if (!t) return '';
   const val = S.values[id];
@@ -95,7 +110,25 @@ function appendHist(changes) {
 
 const histPending = new Set();
 let histTimer = null;
+function appendHaHist(changes) {
+  const now = Date.now();
+  for (const [id, arr] of S.hist) {
+    if (!isHa(id) || !(id.slice(3) in changes)) continue;
+    const v = haValue(id);
+    const n = typeof v === 'boolean' ? (v ? 1 : 0) : v;
+    if (typeof n !== 'number' || !isFinite(n)) continue;
+    const last = arr[arr.length - 1];
+    if (last && now - last[0] < 1000) continue;
+    arr.push([now, n]);
+    while (arr.length && arr[0][0] < now - 2 * 3600e3) arr.shift();
+  }
+}
+
 export function history(id) {
+  if (isHa(id)) {
+    if (!S.hist.has(id)) { const v = haValue(id); S.hist.set(id, typeof v === 'number' ? [[Date.now(), v]] : []); }
+    return S.hist.get(id);
+  }
   if (!S.hist.has(id)) {
     S.hist.set(id, []);
     histPending.add(id);
@@ -156,6 +189,7 @@ export function startLive() {
     lastMsg = Date.now();
     const d = JSON.parse(m.data);
     for (const k in d) { if (d[k]) S.ha[k] = d[k]; else delete S.ha[k]; }
+    appendHaHist(d);
     emit('ha', d);
   });
   es.addEventListener('hastatus', (m) => { S.haStatus = JSON.parse(m.data); emit('hastatus', S.haStatus); });
@@ -174,7 +208,7 @@ function startPolling() {
         const hc = {};
         for (const k in ha.states) if (JSON.stringify(S.ha[k]) !== JSON.stringify(ha.states[k])) hc[k] = ha.states[k];
         S.ha = ha.states; S.haStatus = ha.status;
-        if (Object.keys(hc).length) emit('ha', hc);
+        if (Object.keys(hc).length) { appendHaHist(hc); emit('ha', hc); }
       }
       if (JSON.stringify(li) !== JSON.stringify(S.license)) { S.license = li; emit('license', li); }
       const changes = {};
@@ -337,7 +371,15 @@ export function tagOptions(selected, { writableOnly } = {}) {
     return `<optgroup label="${esc(c.name)}">${tags.map((t) => `<option value="${t.id}" ${t.id === selected ? 'selected' : ''}>${esc(t.name)}${t.unit ? ` [${esc(t.unit)}]` : ''}</option>`).join('')}</optgroup>`;
   }).join('');
   const orphan = S.project.tags.filter((t) => !connById(t.connectionId));
-  return `<option value="">— keine —</option>${groups}${orphan.map((t) => `<option value="${t.id}" ${t.id === selected ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}`;
+  // Home-Assistant-Entitäten als zweite Quelle (nur Anzeige)
+  let ha = '';
+  if (!writableOnly) {
+    const ents = S.haEntities || [];
+    const sel = isHa(selected) ? selected.slice(3) : null;
+    const list = sel && !ents.find((x) => x.id === sel) ? [{ id: sel, name: sel, unit: '' }, ...ents] : ents;
+    if (list.length) ha = `<optgroup label="Home Assistant">${list.map((x) => `<option value="ha:${esc(x.id)}" ${`ha:${x.id}` === selected ? 'selected' : ''}>${esc(x.name)}${x.unit ? ` [${esc(x.unit)}]` : ''} · ${esc(x.id)}</option>`).join('')}</optgroup>`;
+  }
+  return `<option value="">— keine —</option>${groups}${orphan.map((t) => `<option value="${t.id}" ${t.id === selected ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}${ha}`;
 }
 
 export const AREAS = [['coil', 'Coil (FC1/5/15) – Bit, R/W'], ['discrete', 'Discrete Input (FC2) – Bit, R'], ['holding', 'Holding Register (FC3/6/16) – R/W'], ['input', 'Input Register (FC4) – R']];

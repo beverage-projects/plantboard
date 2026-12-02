@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.6.1
+- Home-Assistant-Entitäten als Quelle in allen Anzeigen: Messstelle, Wertanzeige, Rundinstrument, Balken, Zustandstext, Meldeleuchte, Trendkurve – und in allen Variablenfeldern (z. B. Rohrfarbe, Behältertemperatur, Sichtbarkeit). In der Auswahl unter „Home Assistant“.
+
 ## 1.6.0 – Zuhause
 - Neuer Bereich „Zuhause (Grundriss)“: Räume (mit Temperatur/Luftfeuchte), Wände zum Zeichnen, Türen und Fenster mit Kontaktanzeige
 - Smart-Home-Symbole mit Home-Assistant-Entitäten: Lampe (Lichtschein, Helligkeit), Schalter/Steckdose (mit Leistung), Jalousie/Rollladen (Position), Kontakt/Melder (Tür, Fenster, Bewegung, Rauch, Wasser), Entitätswert

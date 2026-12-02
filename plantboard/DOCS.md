@@ -16,6 +16,8 @@ Im Editor den Bereich **Zuhause (Grundriss)** wählen:
 
 **Sicherheit:** Plantboard ruft ausschließlich die normalen Home-Assistant-Dienste auf (z. B. `light.toggle`, `cover.close_cover`) – nur für Entitäten, die als bedienbares Symbol im Projekt liegen. Unter **Projekt → Home Assistant** lässt sich die Bedienung ganz abschalten, je Symbol über „Bedienung erlauben“. Jede Bedienung steht im Protokoll der App. **Modbus bleibt immer nur lesend.**
 
+**HA-Werte in Anlagenbildern:** Jedes Variablenfeld (Messstelle, Wertanzeige, Rundinstrument, Balken, Trend, Rohrfarbe, Behältertemperatur …) bietet in der Auswahl unter **Home Assistant** auch alle HA-Entitäten an – z. B. die Außentemperatur aus Home Assistant als TI-Messstelle neben der Heizung. Trendkurven für HA-Werte sammeln ab dem Öffnen der Seite.
+
 Die Verbindung nutzt den eingebauten Home-Assistant-Zugang der App (kein Token nötig). Den Status siehst du unter **Projekt → Home Assistant**.
 
 ## Symbole und Bereiche

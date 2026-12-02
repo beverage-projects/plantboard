@@ -2,7 +2,7 @@
 import { SYMBOLS, COMMON_PROPS, AREAS, paletteGroups, defaults, previewSvg, esc } from './symbols.js';
 import {
   S, on, uid, fmt, toBool, tagById, writeTag, inputTag, history, setDirty, saveProject, toast, modal, confirmDlg,
-  tagOptions, pickFile, readFile, api, fmtHa, haAct, loadHaEntities,
+  tagOptions, pickFile, readFile, api, fmtHa, haAct, loadHaEntities, isHa, haValue, haGood,
 } from './core.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -73,9 +73,9 @@ export function mountHmi(root, opts = {}) {
   // ---------------- Kontext für Symbole ----------------
   let alarmTags = new Set();
   const ctx = {
-    v: (id) => (id ? S.values[id]?.v : undefined),
-    b: (id) => (id ? toBool(S.values[id]?.v) : false),
-    good: (id) => !!id && S.values[id]?.q === 'good',
+    v: (id) => (!id ? undefined : isHa(id) ? haValue(id) : S.values[id]?.v),
+    b: (id) => (!id ? false : isHa(id) ? toBool(haValue(id) ?? false) : toBool(S.values[id]?.v)),
+    good: (id) => !!id && (isHa(id) ? haGood(id) : S.values[id]?.q === 'good'),
     f: (id, dec) => fmt(id, dec),
     tag: tagById,
     alarm: (id) => alarmTags.has(id),

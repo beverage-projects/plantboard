@@ -590,7 +590,7 @@ def({
     });
     g.querySelector('[data-r=ymax]').textContent = Number(hi.toFixed(1));
     g.querySelector('[data-r=ymin]').textContent = Number(lo.toFixed(1));
-    const leg = series.filter((s) => s.id).map((s, i) => `<rect x="${w - 8 - (series.filter((x) => x.id).length - i) * 165 + 4}" y="9" width="10" height="10" rx="2" fill="${esc(s.c)}"/><text x="${w - 8 - (series.filter((x) => x.id).length - i) * 165 + 18}" y="18" class="sym-cap">${esc((ctx.tag(s.id)?.name || '').slice(0, 14))}: ${esc(ctx.f(s.id))}</text>`).join('');
+    const leg = series.filter((s) => s.id).map((s, i) => `<rect x="${w - 8 - (series.filter((x) => x.id).length - i) * 165 + 4}" y="9" width="10" height="10" rx="2" fill="${esc(s.c)}"/><text x="${w - 8 - (series.filter((x) => x.id).length - i) * 165 + 18}" y="18" class="sym-cap">${esc((ctx.tag(s.id)?.name || (String(s.id).startsWith('ha:') ? ctx.ha(s.id.slice(3))?.a?.friendly_name || s.id.slice(3) : '')).slice(0, 14))}: ${esc(ctx.f(s.id))}</text>`).join('');
     g.querySelector('[data-r=legend]').innerHTML = leg;
   },
 });
