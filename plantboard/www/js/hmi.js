@@ -22,6 +22,7 @@ export function mountHmi(root, opts = {}) {
     clipboard: null,
   };
   const kiosk = !!opts.kiosk;
+  const vz = { view: null, ptrs: new Map(), downAt: null, moved: false, suppressClick: false, lastTap: 0 };
 
   root.innerHTML = `<div class="hmi ${kiosk ? 'kiosk' : ''}">
     <div class="hmi-bar">
@@ -40,11 +41,18 @@ export function mountHmi(root, opts = {}) {
       </div>
       <div class="hint"></div>
       <span class="grow"></span>
-      ${kiosk ? '' : '<button class="btn sm" data-a="mode">✎ Bearbeiten</button>'}
+      ${kiosk ? '' : '<button class="btn sm kbtn" data-a="kiosk" title="Menü ausblenden, Vollbild">⛶ Kiosk</button><button class="btn sm" data-a="mode">✎ Bearbeiten</button>'}
     </div>
     <div class="hmi-body">
       <aside class="palette"></aside>
-      <div class="canvas-wrap"><svg class="cv" xmlns="${SVGNS}"></svg></div>
+      <div class="canvas-wrap"><svg class="cv" xmlns="${SVGNS}"></svg>
+        <div class="zoombar">
+          <button class="zb" data-z="in" title="Vergrößern (Mausrad / zwei Finger)">+</button>
+          <button class="zb" data-z="out" title="Verkleinern">−</button>
+          <button class="zb" data-z="reset" title="Ganze Anlage zeigen (Doppelklick)">⤢</button>
+          <button class="zb" data-z="kiosk" title="Vollbild / Kiosk-Ansicht ein/aus">⛶</button>
+        </div>
+      </div>
       <aside class="props"></aside>
     </div>
   </div>`;
@@ -167,8 +175,10 @@ export function mountHmi(root, opts = {}) {
       svg.removeAttribute('width'); svg.removeAttribute('height');
       svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
       svg.classList.add('fitall');
+      setView(vz.view);
       return;
     }
+    vz.view = null; hmiEl.classList.remove('zoomed');
     svg.classList.remove('fitall');
     if (st.fit) {
       const r = wrap.getBoundingClientRect();
@@ -192,6 +202,7 @@ export function mountHmi(root, opts = {}) {
   function showPage(id) {
     if (!S.project.pages.find((p) => p.id === id)) return;
     st.pageId = id;
+    vz.view = null;
     st.sel.clear();
     cancelDraw();
     renderTabs();
@@ -493,6 +504,7 @@ export function mountHmi(root, opts = {}) {
 
   svg.addEventListener('click', (ev) => {
     if (edit()) return;
+    if (vz.suppressClick) return;
     const gEl = ev.target.closest('.layer > .el');
     if (!gEl) return;
     const e = elById(gEl.dataset.id);
@@ -501,7 +513,7 @@ export function mountHmi(root, opts = {}) {
   });
 
   svg.addEventListener('dblclick', (ev) => {
-    if (!edit()) return;
+    if (!edit()) { setView(null); return; }
     if (st.draw) { st.draw.points.pop(); finishDraw(); return; }
     const p = toSvg(ev.clientX, ev.clientY);
     const h = ev.target.closest('.handle.vtx');
@@ -780,6 +792,7 @@ export function mountHmi(root, opts = {}) {
     const a = ev.target.closest('[data-a]')?.dataset.a;
     if (!a) return;
     if (a === 'mode') setMode(edit() ? 'run' : 'edit');
+    if (a === 'kiosk') toggleKiosk();
     if (a === 'undo') restore(st.undo, st.redo);
     if (a === 'redo') restore(st.redo, st.undo);
     if (a === 'zin') { st.fit = false; st.zoom = Math.min(4, st.zoom * 1.25); applyZoom(); drawOverlay(); }
@@ -791,7 +804,12 @@ export function mountHmi(root, opts = {}) {
   });
 
   wrap.addEventListener('wheel', (ev) => {
-    if (!edit() || !(ev.ctrlKey || ev.metaKey)) return;
+    if (!edit()) {
+      ev.preventDefault();
+      zoomAt(ev.clientX, ev.clientY, Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0015)));
+      return;
+    }
+    if (!(ev.ctrlKey || ev.metaKey)) return;
     ev.preventDefault();
     st.fit = false;
     st.zoom = Math.max(0.1, Math.min(4, st.zoom * (ev.deltaY < 0 ? 1.1 : 1 / 1.1)));
@@ -800,6 +818,103 @@ export function mountHmi(root, opts = {}) {
 
   const ro = new ResizeObserver(() => { if (edit() && st.fit) { applyZoom(); drawOverlay(); } });
   ro.observe(wrap);
+
+  // ---------------- Zoom & Verschieben in der Anzeige (Mausrad, zwei Finger, Ziehen) ----------------
+  function fullView() { const pg = page(); return { x: 0, y: 0, w: pg.width, h: pg.height }; }
+  function setView(v) {
+    const f = fullView();
+    if (!v || v.w >= f.w * 0.995) vz.view = null;
+    else {
+      const w = Math.max(f.w / 10, v.w);
+      const h = (w * f.h) / f.w;
+      vz.view = { x: Math.min(Math.max(v.x, 0), f.w - w), y: Math.min(Math.max(v.y, 0), f.h - h), w, h };
+    }
+    const c = vz.view || f;
+    svg.setAttribute('viewBox', `${c.x} ${c.y} ${c.w} ${c.h}`);
+    hmiEl.classList.toggle('zoomed', !!vz.view);
+  }
+  function zoomAt(cx, cy, factor) {
+    if (edit() || !isFinite(factor) || factor <= 0) return;
+    const v = vz.view || fullView();
+    const p = toSvg(cx, cy);
+    setView({ x: p.x - (p.x - v.x) / factor, y: p.y - (p.y - v.y) / factor, w: v.w / factor, h: v.h / factor });
+  }
+  function zoomCenter(factor) { const r = svg.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, factor); }
+  function panBy(dxPx, dyPx) {
+    if (!vz.view) return;
+    const r = svg.getBoundingClientRect();
+    const v = vz.view;
+    const upp = 1 / Math.min(r.width / v.w, r.height / v.h); // SVG-Einheiten pro Bildschirmpixel
+    setView({ ...v, x: v.x - dxPx * upp, y: v.y - dyPx * upp });
+  }
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
+  svg.addEventListener('pointerdown', (ev) => {
+    if (edit()) return;
+    vz.ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    vz.downAt = { x: ev.clientX, y: ev.clientY };
+    if (vz.ptrs.size === 1) vz.moved = false;
+  });
+  const ptrMove = (ev) => {
+    if (edit() || !vz.ptrs.has(ev.pointerId)) return;
+    const prev = [...vz.ptrs.values()];
+    const old = vz.ptrs.get(ev.pointerId);
+    const cur = { x: ev.clientX, y: ev.clientY };
+    vz.ptrs.set(ev.pointerId, cur);
+    if (vz.ptrs.size >= 2) {
+      const [a, b] = [...vz.ptrs.values()];
+      const [pa, pb] = prev;
+      const d0 = dist(pa, pb), d1 = dist(a, b);
+      const m0 = mid(pa, pb), m1 = mid(a, b);
+      if (d0 > 0) zoomAt(m1.x, m1.y, d1 / d0);
+      panBy(m1.x - m0.x, m1.y - m0.y);
+      vz.moved = true;
+    } else if (vz.view) {
+      if (!vz.moved && Math.hypot(cur.x - vz.downAt.x, cur.y - vz.downAt.y) < 6) return;
+      vz.moved = true;
+      panBy(cur.x - old.x, cur.y - old.y);
+    }
+  };
+  window.addEventListener('pointermove', ptrMove);
+  const ptrEnd = (ev) => {
+    if (!vz.ptrs.has(ev.pointerId)) return;
+    vz.ptrs.delete(ev.pointerId);
+    if (vz.moved) { vz.suppressClick = true; setTimeout(() => { vz.suppressClick = false; }, 80); }
+    if (ev.pointerType === 'touch' && !vz.moved && vz.ptrs.size === 0) {
+      const now = Date.now();
+      if (now - vz.lastTap < 300) { setView(null); vz.lastTap = 0; } else vz.lastTap = now;
+    }
+  };
+  window.addEventListener('pointerup', ptrEnd);
+  window.addEventListener('pointercancel', ptrEnd);
+
+  // Kiosk-Ansicht: Menü ausblenden + Vollbild, direkt hier (funktioniert auch in der Home-Assistant-App)
+  const urlKiosk = new URLSearchParams(location.search).has('kiosk');
+  function setKiosk(on) {
+    document.querySelector('.app')?.classList.toggle('kiosk', on);
+    hmiEl.classList.toggle('kiosk', on);
+    if (on && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
+    if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    setTimeout(() => applyZoom(), 50);
+  }
+  function toggleKiosk() {
+    if (urlKiosk) { location.href = `${location.pathname}#/hmi`; return; }
+    setKiosk(!hmiEl.classList.contains('kiosk'));
+  }
+  const onFs = () => { if (!document.fullscreenElement && hmiEl.classList.contains('kiosk') && !urlKiosk) setKiosk(false); };
+  document.addEventListener('fullscreenchange', onFs);
+  if (opts.startKiosk && !kiosk) setTimeout(() => setKiosk(true), 0);
+
+  root.querySelector('.zoombar').addEventListener('click', (ev) => {
+    const z = ev.target.closest('[data-z]')?.dataset.z;
+    if (z === 'in') zoomCenter(1.4);
+    if (z === 'out') zoomCenter(1 / 1.4);
+    if (z === 'reset') setView(null);
+    if (z === 'kiosk') toggleKiosk();
+  });
 
   // ---------------- Live-Abos ----------------
   const offs = [
@@ -818,6 +933,11 @@ export function mountHmi(root, opts = {}) {
       clearInterval(trendTimer);
       ro.disconnect();
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointermove', ptrMove);
+      window.removeEventListener('pointerup', ptrEnd);
+      window.removeEventListener('pointercancel', ptrEnd);
+      document.removeEventListener('fullscreenchange', onFs);
+      if (!urlKiosk) document.querySelector('.app')?.classList.remove('kiosk');
     },
     showPage,
   };

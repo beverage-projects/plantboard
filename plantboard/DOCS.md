@@ -6,6 +6,13 @@ Prozessvisualisierung (HMI/SCADA) direkt in Home Assistant. Anlagen wie Heizunge
 
 Die Prozessdaten kommen über **Modbus TCP** von SPS, Reglern, Gateways oder Zählern.
 
+## Anzeige: Zoomen und Kiosk
+
+- **Zoomen:** Mausrad am Computer, zwei Finger am Handy oder Tablet, oder die Knöpfe **+ / −** unten rechts.
+- **Verschieben:** gezoomt mit gedrückter Maus oder einem Finger ziehen.
+- **Ganze Anlage:** Doppelklick bzw. Doppeltipp oder Knopf **⤢**.
+- **Kiosk / Vollbild:** Knopf **⛶ Kiosk** oben rechts oder **⛶** unten rechts – Menü verschwindet, Anzeige im Vollbild. Nochmal **⛶** oder Esc beendet den Kiosk. Für ein Wandtablet die Adresse mit `?kiosk=1` als Startseite verwenden (siehe Projekt → Vollbild / Wandtablet).
+
 ## Erste Schritte
 
 1. App starten und **„In Seitenleiste anzeigen“** aktivieren (oder „Web-UI öffnen“).

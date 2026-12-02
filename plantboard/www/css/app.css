@@ -284,3 +284,18 @@ svg.cv { user-select: none; -webkit-user-select: none; touch-action: none; font-
   .editing .palette { width: 150px; } .editing .props { width: 200px; }
   .pgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Zoom-Leiste in der Anzeige */
+.zoombar { position: absolute; right: 14px; bottom: 14px; display: flex; flex-direction: column; gap: 6px; z-index: 5; }
+.editing .zoombar { display: none; }
+.zb { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: #0f172acc; color: var(--text, #e2e8f0); font-size: 20px; line-height: 1; cursor: pointer; backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; }
+.zb:hover { background: #1e293b; }
+.hmi:not(.zoomed) .zb[data-z=reset] { opacity: .45; }
+.hmi.zoomed svg.cv { cursor: grab; }
+.hmi.zoomed svg.cv:active { cursor: grabbing; }
+.kiosk .zoombar { opacity: .35; transition: opacity .2s; }
+.kiosk .zoombar:hover, .kiosk .zoombar:focus-within { opacity: 1; }
+.kiosk [data-a=mode] { display: none; }
+@media (pointer: coarse) { .zb { width: 46px; height: 46px; } }
+.editing .kbtn, .kiosk .kbtn { display: none; }
+.kbtn { margin-right: 6px; }

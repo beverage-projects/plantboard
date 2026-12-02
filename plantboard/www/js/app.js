@@ -57,7 +57,8 @@ function route() {
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.dataset.r === r));
   const pageParam = params.get('page');
   const page = pageParam && (S.project.pages.find((p) => p.id === pageParam || p.name === pageParam)?.id);
-  current = ROUTES[r][1](main, { kiosk, page, edit: params.has('edit') && !kiosk });
+  const startKiosk = r === 'hmi' && !!window.__pbStartKiosk; window.__pbStartKiosk = false;
+  current = ROUTES[r][1](main, { kiosk, page, startKiosk, edit: params.has('edit') && !kiosk });
 }
 
 function updateHeader() {

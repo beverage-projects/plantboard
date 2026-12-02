@@ -520,7 +520,8 @@ export function mountProject(root) {
         <div class="card"><div class="card-h"><b>Vollbild / Wandtablet</b></div>
           <p class="muted">Anzeige ohne Menü (Kiosk-Modus). Über Home Assistant (Ingress) oder – falls in der App-Konfiguration freigegeben – direkt über Port 8099.</p>
           <code class="url">${esc(base)}?kiosk=1</code>
-          <div class="btnrow"><a class="btn" href="?kiosk=1" target="_blank">Kiosk-Ansicht öffnen</a></div>
+          <p class="muted sm">Schneller: in der Anlagenansicht unten rechts auf ⛶ tippen. Für ein Wandtablet die Adresse oben als Startseite eintragen.</p>
+          <div class="btnrow"><button class="btn" data-a="kiosk">Kiosk-Ansicht öffnen</button></div>
         </div>
         <div class="card about"><a href="https://www.beverage-projects.com" target="_blank" rel="noopener"><img src="img/bp-logo-dark.svg" alt="Beverage Projects" class="bp"></a>
           <p><b>Plantboard</b> – Prozessvisualisierung für Home Assistant.<br>Ein Produkt von Beverage Projects.</p>
@@ -573,6 +574,7 @@ export function mountProject(root) {
       S.license = await api('DELETE', 'api/license');
       render();
     }
+    if (a === 'kiosk') { window.__pbStartKiosk = true; document.documentElement.requestFullscreen?.().catch(() => {}); location.hash = '#/hmi'; }
     if (a === 'export') download(`plantboard-projekt-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(S.project, null, 2));
     if (a === 'import') {
       const f = await pickFile('.json,application/json');
