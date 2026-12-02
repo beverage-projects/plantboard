@@ -8,6 +8,25 @@ Prozessvisualisierung (HMI) für Home Assistant mit Modbus TCP: Anlagenbilder mi
 
 **Nur lesend:** Plantboard liest Werte aus und sendet keine Schreibbefehle an deine Anlage. Frage trotzdem nur Register ab, die dein Hersteller dokumentiert – manche Geräte reagieren empfindlich auf unbekannte Adressen.
 
+![Plantboard – Anlagenbild einer Heizzentrale mit Live-Werten](docs/screenshots/anlage.jpg)
+
+## Funktionen
+
+- **Anlagenbilder wie in der Gebäudeleittechnik** – Kessel, Pufferspeicher, Pumpen, Mischer, Wärmetauscher, Heizkörper, Rohrleitungen mit animiertem Durchfluss und Temperaturfarben
+- **Modbus TCP** – mehrere Verbindungen, Coils, Inputs, Input- und Holding-Register, alle gängigen Datentypen und Wortreihenfolgen, CSV-Import
+- **Grafischer Editor im Browser** – Symbole per Klick platzieren, Rohre zeichnen, ohne YAML und ohne Programmieren
+- **Trends, Alarme, Kiosk-Ansicht** für Wandtablets, Werte optional als Home-Assistant-Sensoren
+- **Nur lesend** – Plantboard sendet keine Befehle an deine Anlage
+- **Läuft komplett lokal**, Demo-Heizung mit eingebautem Simulator zum Ausprobieren
+
+## Screenshots
+
+| Grafischer Editor | Trends & Kennwerte |
+| --- | --- |
+| ![Editor mit Symbolpalette und Eigenschaften](docs/screenshots/editor.jpg) | ![Trendkurven, Rundinstrumente und Balkenanzeige](docs/screenshots/trends.jpg) |
+| **Variablen / Register** | **Modbus-Verbindungen** |
+| ![Variablenliste mit Live-Werten](docs/screenshots/variablen.jpg) | ![Verbindungsübersicht](docs/screenshots/verbindungen.jpg) |
+
 ## Installation
 
 **Ein Klick:** Button anklicken, dein Home Assistant öffnet sich mit dem Repository-Dialog.
@@ -15,18 +34,6 @@ Prozessvisualisierung (HMI) für Home Assistant mit Modbus TCP: Anlagenbilder mi
 [![Repository in Home Assistant hinzufügen](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbeverage-projects%2Fplantboard)
 
 Danach im App-Store „Plantboard“ suchen → Installieren → Starten → „In Seitenleiste anzeigen“.
-
-**Variante A – als lokale App (ohne GitHub)**
-
-1. In Home Assistant die App **Samba share** oder **Studio Code Server** installieren, um an den Ordner `/addons` zu kommen.
-2. Den Ordner `plantboard` aus diesem Paket nach `/addons/plantboard` kopieren.
-3. *Einstellungen → Apps (Add-ons) → App-Store → ⋮ → Nach Updates suchen*. Unter **Lokale Apps** erscheint „Plantboard“.
-4. Installieren (der Container wird lokal gebaut, dauert 1–3 Minuten), starten, „In Seitenleiste anzeigen“ aktivieren.
-
-**Variante B – als Repository**
-
-1. Diesen Ordner als GitHub-Repository hochladen und in `repository.yaml` und `plantboard/config.yaml` die URL anpassen.
-2. *App-Store → ⋮ → Repositories* → URL hinzufügen → „Plantboard“ installieren.
 
 ## Entwicklung / lokal testen
 

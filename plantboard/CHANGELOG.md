@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.2
+- Neue Beschreibung mit Screenshots (Anlage, Editor, Trends, Variablen, Verbindungen)
+- Dokumentation zu Zoom und Kiosk ergänzt
+
 ## 1.4.1
 - Zoomen in der Anlagenansicht: Mausrad, zwei Finger (Pinch) am Handy/Tablet, Knöpfe + / − unten rechts; gezoomt mit Maus oder Finger verschieben, Doppelklick/Doppeltipp zeigt wieder die ganze Anlage
 - Kiosk-Knopf direkt in der Anlagenansicht (⛶): blendet das Menü aus und schaltet auf Vollbild – funktioniert jetzt auch innerhalb von Home Assistant und in der Handy-App
