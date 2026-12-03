@@ -390,3 +390,54 @@ svg.cv { user-select: none; -webkit-user-select: none; touch-action: none; font-
 .ha-dlg .btnrow { margin-bottom: 14px; }
 .ha-dlg .btn { min-width: 86px; min-height: 42px; font-size: 15px; }
 .ha-dlg input[type=range] { width: 100%; height: 32px; }
+
+/* ---------- Quellen-Auswahl (1.6.2) ---------- */
+.srcrow { display: flex; }
+.srcbtn { flex: 1; display: flex; align-items: center; gap: 9px; text-align: left; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; color: var(--text); cursor: pointer; min-width: 0; font: inherit; }
+.srcbtn:hover { border-color: var(--accent); }
+.src-ico, .pk-ico { font-size: 18px; width: 24px; text-align: center; flex-shrink: 0; }
+.src-t, .pk-t { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.src-t b, .pk-t b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src-t small, .pk-t small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src-v, .pk-v { font-variant-numeric: tabular-nums; color: #7dd3fc; white-space: nowrap; font-size: 13px; flex-shrink: 0; }
+.pk-v.bad { color: var(--muted); }
+.picker { width: 640px; height: min(760px, 92vh); }
+.pk-tabs { display: flex; gap: 6px; padding: 10px 18px 0; }
+.pk-tabs button { flex: 1; background: var(--panel2); border: 1px solid var(--line); color: var(--muted); border-radius: 8px; padding: 8px; cursor: pointer; font: inherit; }
+.pk-tabs button.on { color: var(--text); border-color: var(--accent); background: #1d4ed833; }
+.pk-tools { padding: 10px 18px 4px; }
+.pk-q { width: 100%; box-sizing: border-box; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: 15px; }
+.pk-chips { display: flex; gap: 6px; padding: 4px 18px; overflow-x: auto; scrollbar-width: thin; align-items: center; }
+.pk-chips:empty { display: none; }
+.pk-cl { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; flex-shrink: 0; width: 34px; }
+.chip { flex-shrink: 0; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.chip small { color: var(--muted); margin-left: 2px; }
+.chip.on { background: var(--accent); border-color: var(--accent); }
+.chip.on small { color: #dbeafe; }
+.pk-list { flex: 1; padding-top: 6px; }
+.pk-sec { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; margin: 12px 2px 4px; }
+.pk-sec:first-child { margin-top: 2px; }
+.pk-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 1px solid transparent; border-radius: 8px; padding: 8px; color: var(--text); cursor: pointer; font: inherit; }
+.pk-row:hover { background: var(--panel2); }
+.pk-row.cur { border-color: var(--accent); background: #1d4ed822; }
+.pk-empty { text-align: center; color: var(--muted); padding: 40px 10px; line-height: 1.6; }
+.pk-foot .chk { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+@media (max-width: 640px) {
+  .picker { height: 100%; max-height: none; border-radius: 0; }
+  .modal-wrap:has(.picker) { padding: 0; }
+  .pk-row { padding: 10px 6px; }
+}
+.pk-hint { padding: 0 18px 6px; line-height: 1.4; }
+.pk-row.added { opacity: .55; }
+.pk-row.added .pk-ico::after { content: ' ✓'; color: var(--ok); font-size: 13px; }
+
+/* ---------- Update-Hinweis (1.6.3) ---------- */
+.updbadge { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 12px; background: #14532d; color: #bbf7d0; border: 1px solid #22c55e66; cursor: pointer; white-space: nowrap; }
+.updbadge:hover { background: #166534; }
+.upd-notes { max-height: 46vh; overflow-y: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 4px 14px; margin: 10px 0; }
+.upd-v { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.upd-v:last-child { border-bottom: none; }
+.upd-h { font-weight: 600; margin-bottom: 4px; }
+.upd-v ul { margin: 4px 0; padding-left: 18px; } .upd-v li { margin: 3px 0; } .upd-v p { margin: 4px 0; }
+.upd-act { margin: 12px 0 8px; }
+.upd-act .btn { display: inline-block; text-decoration: none; }

@@ -12,18 +12,19 @@ const { Store, normalize } = require('./store');
 const { Engine, testConnection } = require('./engine');
 const { HaPublisher } = require('./ha');
 const { HassClient, hassConfig } = require('./hass');
+const { UpdateChecker, addonSlug } = require('./updates');
 const { HeatingSimulator } = require('./simulator');
 const { demoProject, breweryProject } = require('./demo');
 const { LicenseManager } = require('./license');
 const PRODUCT = require('./product');
 
-const VERSION = '1.6.1';
+const VERSION = '1.6.3';
 const DATA_DIR = process.env.DATA_DIR || '/data';
 const PORT = Number(process.env.PORT) || 8099;
 const WWW = path.resolve(__dirname, '..', 'www');
 
 function readOptions() {
-  const defaults = { log_level: 'info', simulator: true, publish_to_ha: false, ha_entity_prefix: 'plantboard' };
+  const defaults = { log_level: 'info', simulator: true, publish_to_ha: false, ha_entity_prefix: 'plantboard', update_check: true };
   try {
     return { ...defaults, ...JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'options.json'), 'utf8')) };
   } catch (_) {
@@ -35,6 +36,8 @@ const options = readOptions();
 log.setLevel(options.log_level);
 
 const store = new Store(DATA_DIR);
+const updates = new UpdateChecker(VERSION, options.update_check !== false);
+const slugP = process.env.SUPERVISOR_TOKEN ? addonSlug() : null;
 const engine = new Engine();
 const lic = new LicenseManager(DATA_DIR);
 let project;
@@ -162,6 +165,13 @@ async function handleApi(req, res, url) {
   switch (route) {
     case 'GET /api/info':
       return send(res, 200, { version: VERSION, product: PRODUCT.name, simulator: !!simulator, haPublish: !!ha, haPrefix: options.ha_entity_prefix, hass: !!hass });
+    case 'GET /api/update':
+      if (updates.state.available && slugP) updates.state.slug = await slugP;
+      return send(res, 200, updates.state);
+    case 'POST /api/update/check':
+      await updates.check();
+      if (slugP) updates.state.slug = await slugP;
+      return send(res, 200, updates.state);
     case 'GET /api/license':
       return send(res, 200, lic.check());
     case 'POST /api/license': {
@@ -190,7 +200,7 @@ async function handleApi(req, res, url) {
     case 'GET /api/ha/states':
       return send(res, 200, { states: hass ? hass.snapshot() : {}, status: hass ? hass.status : { mode: 'off' } });
     case 'GET /api/ha/entities':
-      return send(res, 200, { entities: hass ? hass.entities() : [], status: hass ? hass.status : { mode: 'off' } });
+      return send(res, 200, { entities: hass ? hass.entities() : [], status: hass ? hass.status : { mode: 'off' }, registry: !!hass?.reg.ok });
     case 'POST /api/ha/act': {
       if (!hass) return send(res, 503, { error: 'Keine Verbindung zu Home Assistant' });
       const body = await readBody(req);
@@ -279,6 +289,7 @@ async function main() {
   }
   engine.apply(project);
   if (hass) hass.start();
+  updates.start();
   server.listen(PORT, () => log.info(`Plantboard ${VERSION} läuft auf Port ${PORT}`));
 }
 

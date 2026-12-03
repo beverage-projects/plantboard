@@ -4,6 +4,7 @@ import {
   S, on, api, uid, fmt, tagById, connById, saveProject, toast, modal, confirmDlg, download, pickFile, readFile,
   writeTag, inputTag, AREAS, AREA_SHORT, TYPES, ORDERS, loadProject, licenseDialog, PLAN_NAMES,
 } from './core.js';
+import { checkNow, showUpdate } from './update.js';
 
 const opt = (list, v) => list.map(([k, l]) => `<option value="${esc(k)}" ${String(k) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('');
 const time = (ts) => (ts ? new Date(ts).toLocaleString('de-DE') : '');
@@ -535,7 +536,8 @@ export function mountProject(root) {
           <div class="kv"><span>Support</span>plantboard@beverage-projects.com</div>
         </div>
         <div class="card"><div class="card-h"><b>System</b></div>
-          <div class="kv"><span>Version</span>${esc(S.info.version)}</div>
+          <div class="kv"><span>Version</span>${esc(S.info.version)}${S.update?.available ? ` <button class="btn sm primary" data-a="upd-show">Update ${esc(S.update.latest)}</button>` : ''}</div>
+          <div class="btnrow"><button class="btn sm" data-a="upd-check">Nach Updates suchen</button></div>
           <div class="kv"><span>Simulator</span>${S.info.simulator ? 'aktiv (127.0.0.1:5020)' : 'aus'}</div>
           <div class="kv"><span>HA-Entitäten</span>${S.info.haPublish ? `aktiv (Präfix ${esc(S.info.haPrefix)})` : 'aus'}</div>
           <div class="kv"><span>Live-Daten</span>${esc(S.live)}</div>
@@ -582,6 +584,8 @@ export function mountProject(root) {
       S.license = await api('DELETE', 'api/license');
       render();
     }
+    if (a === 'upd-check') checkNow();
+    if (a === 'upd-show') showUpdate();
     if (a === 'kiosk') { window.__pbStartKiosk = true; document.documentElement.requestFullscreen?.().catch(() => {}); location.hash = '#/hmi'; }
     if (a === 'export') download(`plantboard-projekt-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(S.project, null, 2));
     if (a === 'import') {

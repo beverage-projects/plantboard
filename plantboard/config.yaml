@@ -1,5 +1,5 @@
 name: Plantboard
-version: "1.6.1"
+version: "1.6.3"
 slug: plantboard
 # Für den Verkauf: Zeile aktivieren, damit HA das fertige Image lädt (siehe VERKAUF.md)
 image: ghcr.io/beverage-projects/{arch}-plantboard
@@ -27,8 +27,10 @@ options:
   simulator: true
   publish_to_ha: false
   ha_entity_prefix: plantboard
+  update_check: true
 schema:
   log_level: list(debug|info|warning|error)
   simulator: bool
   publish_to_ha: bool
   ha_entity_prefix: str
+  update_check: bool?

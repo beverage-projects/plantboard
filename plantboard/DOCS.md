@@ -16,6 +16,8 @@ Im Editor den Bereich **Zuhause (Grundriss)** wählen:
 
 **Sicherheit:** Plantboard ruft ausschließlich die normalen Home-Assistant-Dienste auf (z. B. `light.toggle`, `cover.close_cover`) – nur für Entitäten, die als bedienbares Symbol im Projekt liegen. Unter **Projekt → Home Assistant** lässt sich die Bedienung ganz abschalten, je Symbol über „Bedienung erlauben“. Jede Bedienung steht im Protokoll der App. **Modbus bleibt immer nur lesend.**
 
+**Quelle auswählen:** Ein Tipp auf ein Variablen- oder Entitätsfeld öffnet das Auswahlfenster. Suchen nach Name, Raum, Gerät oder ID, filtern nach Raum und Typ; jede Zeile zeigt den aktuellen Wert. Passende Einträge stehen oben, Diagnose- und Systemeinträge sind ausgeblendet („Systemeinträge zeigen“ blendet sie ein). Beschriftung und Messstellen-Kennung werden aus Home Assistant vorgeschlagen.
+
 **HA-Werte in Anlagenbildern:** Jedes Variablenfeld (Messstelle, Wertanzeige, Rundinstrument, Balken, Trend, Rohrfarbe, Behältertemperatur …) bietet in der Auswahl unter **Home Assistant** auch alle HA-Entitäten an – z. B. die Außentemperatur aus Home Assistant als TI-Messstelle neben der Heizung. Trendkurven für HA-Werte sammeln ab dem Öffnen der Seite.
 
 Die Verbindung nutzt den eingebauten Home-Assistant-Zugang der App (kein Token nötig). Den Status siehst du unter **Projekt → Home Assistant**.
@@ -99,6 +101,12 @@ Pumpen, Lüfter, Ventile, Kessel und Wärmepumpen zeigen **Betrieb** (grün, ani
 `…?kiosk=1` blendet alle Menüs aus, `&page=Name` wählt die Startseite. Über Home Assistant (Ingress) ist der Zugriff durch die HA-Anmeldung geschützt.
 
 Optional kann in der App-Konfiguration unter **Netzwerk** der Port 8099 freigegeben werden (Direktzugriff `http://<HA-IP>:8099/?kiosk=1`). **Achtung:** Dieser Zugang hat keine Anmeldung – jeder im Netz kann dann die Anlagenwerte sehen und das Projekt bearbeiten. Nur im vertrauenswürdigen Netz verwenden.
+
+## Updates
+
+Ist eine neue Version veröffentlicht, erscheint oben **„⬆ Update x.y.z“**. Ein Tipp zeigt die Änderungen und führt zur App-Seite in Home Assistant, wo das Update installiert wird (das Projekt bleibt erhalten). Unter **Projekt → System** lässt sich sofort prüfen.
+
+Plantboard fragt dazu alle 6 Stunden die öffentliche Versionsnummer bei GitHub ab (github.com, ghcr.io). Dabei werden keine Daten über deine Anlage übertragen; GitHub sieht wie bei jedem Abruf die IP-Adresse. Abschalten: App-Option **„Nach Updates suchen“**. Home Assistant zeigt Updates zusätzlich selbst unter Einstellungen → Updates an.
 
 ## Werte in Home Assistant nutzen
 

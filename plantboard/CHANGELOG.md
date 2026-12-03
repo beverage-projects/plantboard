@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.6.3
+- Update-Hinweis: Oben erscheint „⬆ Update x.y.z“, sobald eine neue Version veröffentlicht und installierbar ist – mit Änderungsliste und Knopf zur App-Seite in Home Assistant
+- „Nach Updates suchen“ unter Projekt → System
+- Prüfung alle 6 Stunden, abschaltbar über die App-Option „Nach Updates suchen“
+
+## 1.6.2
+- Neues Auswahlfenster für Variablen und Entitäten: Reiter „Home Assistant“ und „Modbus“, Suchfeld, Filter nach Raum und Typ (Temperatur, Feuchte, Leistung, Energie, Batterie, Licht, Schalter, Kontakt …)
+- Jede Zeile mit Symbol, Name, Raum · Gerät · ID und aktuellem Live-Wert; das Eigenschaftsfeld zeigt die gewählte Quelle ebenso
+- Passende Entitäten zuerst (z. B. Temperatursensoren bei einer TI-Messstelle, Ein/Aus-Zustände bei einer Meldeleuchte); zuletzt benutzte und im Projekt verwendete oben
+- Diagnose-, Konfigurations-, versteckte und System-Einträge (Updates, Buttons, Automationen …) standardmäßig ausgeblendet
+- Automatische Vorschläge: Beschriftung aus dem HA-Namen, Messstellen-Kennung aus dem Sensortyp (Druck → PI, Feuchte → MI, Leistung → JI …)
+- Neue Messstellen-Kennungen MI (Feuchte) und JI (Leistung/Energie)
+- Räume und Geräte werden aus Home Assistant gelesen (Bereiche, Geräte, Entitätsregister)
+
 ## 1.6.1
 - Home-Assistant-Entitäten als Quelle in allen Anzeigen: Messstelle, Wertanzeige, Rundinstrument, Balken, Zustandstext, Meldeleuchte, Trendkurve – und in allen Variablenfeldern (z. B. Rohrfarbe, Behältertemperatur, Sichtbarkeit). In der Auswahl unter „Home Assistant“.
 

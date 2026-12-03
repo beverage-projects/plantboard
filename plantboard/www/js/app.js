@@ -3,6 +3,7 @@ import { S, on, api, loadProject, startLive, saveProject, toast, setDirty, loadL
 import { mountHmi } from './hmi.js';
 import { mountConnections, mountTags, mountMonitor, mountAlarms, mountProject } from './config.js';
 import { esc } from './symbols.js';
+import { initUpdates } from './update.js';
 
 const params = new URLSearchParams(location.search);
 const kiosk = params.has('kiosk');
@@ -25,6 +26,7 @@ function shell() {
         <span class="title"></span></div>
       <nav>${Object.entries(ROUTES).map(([k, [l]]) => `<a href="#/${k}" data-r="${k}">${l}${k === 'alarms' ? ' <span class="acount"></span>' : ''}</a>`).join('')}</nav>
       <span class="grow"></span>
+      <button class="updbadge" hidden title="Neue Version verfügbar"></button>
       <a class="licbadge" href="#/project" hidden></a>
       <button class="btn sm primary savebtn" hidden>● Speichern</button>
       <span class="live" title="Live-Datenverbindung"></span>
@@ -125,6 +127,7 @@ async function init() {
   on('alarms', updateAlarms);
   on('license', updateLicense);
   loadLicense().catch(() => {});
+  initUpdates();
   on('live', (s) => { const el = document.querySelector('.live'); el.className = `live ${s}`; el.title = `Live-Daten: ${s}`; });
   on('dirty', (d) => { document.querySelector('.savebtn').hidden = !d; });
   window.addEventListener('beforeunload', (ev) => { if (S.dirty) { ev.preventDefault(); ev.returnValue = ''; } });

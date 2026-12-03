@@ -11,5 +11,8 @@ configuration:
   ha_entity_prefix:
     name: Präfix für Entitäten
     description: "Beispiel: plantboard → sensor.plantboard_kessel_t"
+  update_check:
+    name: Nach Updates suchen
+    description: Zeigt in Plantboard einen Hinweis, wenn eine neue Version verfügbar ist. Liest nur die öffentliche Versionsnummer auf GitHub, sendet keine Daten über deine Anlage.
 network:
   8099/tcp: Direktzugriff ohne Anmeldung (z. B. Wandtablet)
