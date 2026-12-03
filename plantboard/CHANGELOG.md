@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.4
+- Enthält das neue Auswahlfenster aus 1.6.2 (war im Release 1.6.3 nicht enthalten)
+- Bessere Fehlermeldung, wenn Home Assistant keine Entitäten liefert; Verbindungsdetails im Protokoll
+
 ## 1.6.3
 - Update-Hinweis: Oben erscheint „⬆ Update x.y.z“, sobald eine neue Version veröffentlicht und installierbar ist – mit Änderungsliste und Knopf zur App-Seite in Home Assistant
 - „Nach Updates suchen“ unter Projekt → System

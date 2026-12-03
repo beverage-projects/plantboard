@@ -45,6 +45,9 @@ class HassClient extends EventEmitter {
     this.status = { mode: 'connecting', error: '' };
     this.msgId = 1;
     this.stopped = false;
+    this.pending = new Map();
+    this.reg = { areas: new Map(), devices: new Map(), ents: new Map(), ok: false };
+    this.regTimer = null;
   }
 
   async start() {
@@ -90,6 +93,7 @@ class HassClient extends EventEmitter {
     }
     for (const id of [...this.states.keys()]) if (!seen.has(id)) { this.states.delete(id); changes[id] = null; }
     if (Object.keys(changes).length) this.emit('changes', changes);
+    if (!this.loggedCount) { this.loggedCount = true; log.info(`Home Assistant: ${list.length} Entitäten gelesen`); }
     if (this.status.mode !== 'ws') this.setStatus('poll');
   }
 
@@ -108,6 +112,41 @@ class HassClient extends EventEmitter {
   }
 
   stopPolling() { clearInterval(this.pollTimer); this.pollTimer = null; }
+
+  /** WebSocket-Befehl mit Antwort (z. B. Register lesen) */
+  wsCmd(type, extra = {}) {
+    return new Promise((resolve, reject) => {
+      if (!this.ws || this.ws.readyState !== 1) return reject(new Error('WebSocket nicht verbunden'));
+      const id = this.msgId++;
+      const t = setTimeout(() => { this.pending.delete(id); reject(new Error(`Zeitüberschreitung bei ${type}`)); }, 10000);
+      this.pending.set(id, { resolve, reject, t });
+      this.ws.send(JSON.stringify({ id, type, ...extra }));
+    });
+  }
+
+  /** Bereiche, Geräte und Entitäts-Einträge aus Home Assistant lesen (für die übersichtliche Auswahl) */
+  async loadRegistry() {
+    try {
+      const [areas, devices, ents] = await Promise.all([
+        this.wsCmd('config/area_registry/list'), this.wsCmd('config/device_registry/list'), this.wsCmd('config/entity_registry/list'),
+      ]);
+      this.reg = {
+        ok: true,
+        areas: new Map((areas || []).map((a) => [a.area_id, a.name])),
+        devices: new Map((devices || []).map((d) => [d.id, { name: d.name_by_user || d.name || '', area: d.area_id || null }])),
+        ents: new Map((ents || []).map((e) => [e.entity_id, { area: e.area_id || null, dev: e.device_id || null, cat: e.entity_category || '', hidden: !!e.hidden_by }])),
+      };
+      this.emit('registry');
+      log.info(`Home Assistant: ${this.reg.areas.size} Bereiche, ${this.reg.devices.size} Geräte gelesen`);
+    } catch (e) {
+      log.warn(`Home Assistant: Bereiche/Geräte nicht lesbar (${e.message}) – Auswahl ohne Raumangaben`);
+    }
+  }
+
+  scheduleRegistry() {
+    clearTimeout(this.regTimer);
+    this.regTimer = setTimeout(() => this.loadRegistry(), 2000);
+  }
 
   connectWs() {
     if (this.stopped) return;
@@ -129,9 +168,21 @@ class HassClient extends EventEmitter {
       else if (m.type === 'auth_ok') {
         authed = true;
         ws.send(JSON.stringify({ id: this.msgId++, type: 'subscribe_events', event_type: 'state_changed' }));
+        for (const ev of ['area_registry_updated', 'device_registry_updated', 'entity_registry_updated']) {
+          ws.send(JSON.stringify({ id: this.msgId++, type: 'subscribe_events', event_type: ev }));
+        }
         this.stopPolling();
+        this.loadRegistry();
         this.setStatus('ws');
+        log.info('Home Assistant: Live-Verbindung (WebSocket) aktiv');
         this.refreshAll().catch(() => {});
+      } else if (m.type === 'result' && this.pending.has(m.id)) {
+        const p = this.pending.get(m.id);
+        this.pending.delete(m.id);
+        clearTimeout(p.t);
+        if (m.success) p.resolve(m.result); else p.reject(new Error(m.error?.message || 'Fehler'));
+      } else if (m.type === 'event' && /_registry_updated$/.test(m.event?.event_type || '')) {
+        this.scheduleRegistry();
       } else if (m.type === 'auth_invalid') { this.setStatus('error', 'Anmeldung an Home Assistant abgelehnt'); ws.close(); }
       else if (m.type === 'event' && m.event?.event_type === 'state_changed') {
         const { entity_id: id, new_state: ns } = m.event.data || {};
@@ -144,6 +195,8 @@ class HassClient extends EventEmitter {
     };
     ws.onerror = () => {};
     ws.onclose = () => {
+      for (const p of this.pending.values()) { clearTimeout(p.t); p.reject(new Error('WebSocket getrennt')); }
+      this.pending.clear();
       if (this.stopped) return;
       if (authed) log.warn('HA-WebSocket getrennt – Polling bis zur Wiederverbindung');
       this.setStatus(this.states.size ? 'poll' : 'error', this.states.size ? '' : 'Home Assistant nicht erreichbar');
@@ -152,9 +205,16 @@ class HassClient extends EventEmitter {
   }
 
   entities() {
-    return [...this.states.entries()].map(([id, c]) => ({
-      id, domain: id.split('.')[0], name: c.a.friendly_name || id, state: c.s, unit: c.a.unit_of_measurement || '', dc: c.a.device_class || '',
-    })).sort((a, b) => a.id.localeCompare(b.id));
+    const { areas, devices, ents } = this.reg;
+    return [...this.states.entries()].map(([id, c]) => {
+      const r = ents.get(id) || {};
+      const dev = r.dev ? devices.get(r.dev) : null;
+      const areaId = r.area || dev?.area || null;
+      return {
+        id, domain: id.split('.')[0], name: c.a.friendly_name || id, state: c.s, unit: c.a.unit_of_measurement || '', dc: c.a.device_class || '',
+        area: areaId ? areas.get(areaId) || '' : '', device: dev?.name || '', cat: r.cat || '', hidden: !!r.hidden,
+      };
+    }).sort((a, b) => a.name.localeCompare(b.name, 'de'));
   }
 
   snapshot() { return Object.fromEntries(this.states); }

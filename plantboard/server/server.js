@@ -18,7 +18,7 @@ const { demoProject, breweryProject } = require('./demo');
 const { LicenseManager } = require('./license');
 const PRODUCT = require('./product');
 
-const VERSION = '1.6.3';
+const VERSION = '1.6.4';
 const DATA_DIR = process.env.DATA_DIR || '/data';
 const PORT = Number(process.env.PORT) || 8099;
 const WWW = path.resolve(__dirname, '..', 'www');
@@ -97,7 +97,8 @@ if (hcfg) {
   hass = new HassClient(hcfg);
   hass.on('changes', (c) => broadcast('ha', c));
   hass.on('status', (st) => broadcast('hastatus', st));
-}
+  log.info(`Home Assistant: verbinde über ${hcfg.url}`);
+} else log.warn('Home Assistant: kein Zugang (SUPERVISOR_TOKEN fehlt) – Grundriss-Symbole ohne Daten');
 /** Darf diese Entität bedient werden? Nur wenn Bedienung erlaubt ist und ein bedienbares Symbol sie im Projekt nutzt */
 function controlAllowed(entityId) {
   if (project.settings.allowControl === false) return 'Bedienung ist in den Projekteinstellungen ausgeschaltet';

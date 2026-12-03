@@ -365,7 +365,7 @@ def({
 // ---------------------------------------------------------------- Fühler
 def({
   type: 'sensor', name: 'Messstelle', kw: 'fühler sensor temperatur druck durchfluss füllstand ph ti pi fi li qi', cat: 'Anzeigen', w: 130, h: 34,
-  props: [{ k: 'tag', l: 'Variable', t: 'tag' }, { k: 'prefix', l: 'Messgröße', t: 'sel', d: 'TI', o: [['TI', 'TI – Temperatur'], ['PI', 'PI – Druck'], ['FI', 'FI – Durchfluss'], ['LI', 'LI – Füllstand'], ['QI', 'QI – Qualität (pH, °P, O₂)'], ['SI', 'SI – Drehzahl'], ['TIA', 'TIA – Temperatur mit Alarm'], ['PIA', 'PIA – Druck mit Alarm'], ['XI', 'XI – Sonstiges']] }, { k: 'dec', l: 'Nachkommastellen (leer = Variable)', t: 'num', d: '' }],
+  props: [{ k: 'tag', l: 'Variable', t: 'tag' }, { k: 'prefix', l: 'Messgröße', t: 'sel', d: 'TI', o: [['TI', 'TI – Temperatur'], ['PI', 'PI – Druck'], ['FI', 'FI – Durchfluss'], ['LI', 'LI – Füllstand'], ['QI', 'QI – Qualität (pH, °P, O₂, CO₂)'], ['MI', 'MI – Feuchte'], ['JI', 'JI – Leistung / Energie'], ['SI', 'SI – Drehzahl'], ['TIA', 'TIA – Temperatur mit Alarm'], ['PIA', 'PIA – Druck mit Alarm'], ['XI', 'XI – Sonstiges']] }, { k: 'dec', l: 'Nachkommastellen (leer = Variable)', t: 'num', d: '' }],
   render(e) {
     const { w, h } = e;
     const r = h / 2 - 1;

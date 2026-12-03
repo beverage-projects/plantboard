@@ -4,6 +4,7 @@ import {
   S, on, uid, fmt, toBool, tagById, writeTag, inputTag, history, setDirty, saveProject, toast, modal, confirmDlg,
   tagOptions, pickFile, readFile, api, fmtHa, haAct, loadHaEntities, isHa, haValue, haGood,
 } from './core.js';
+import { pickSource, sourceSummary, refreshLive, prefixFor } from './picker.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 
@@ -171,6 +172,7 @@ export function mountHmi(root, opts = {}) {
       alarmTags = new Set((S.alarms.active || []).filter((a) => a.active).map((a) => a.tagId));
       const map = new Map(page().elements.map((e) => [e.id, e]));
       svg.querySelectorAll('.layer > .el').forEach((g) => updateOne(g, map.get(g.dataset.id)));
+      if (edit()) refreshLive(propsEl);
     });
   }
 
@@ -303,29 +305,17 @@ export function mountHmi(root, opts = {}) {
   }
 
   async function addFromHa() {
-    const ents = await loadHaEntities(true);
-    if (!ents.length) return toast(S.haStatus?.mode === 'off' ? 'Home Assistant ist nicht verbunden – das geht nur, wenn Plantboard als App in Home Assistant läuft.' : 'Keine Entitäten gefunden', 'err');
-    const rows = (q) => ents.filter((x) => !q || `${x.id} ${x.name}`.toLowerCase().includes(q.toLowerCase())).slice(0, 200)
-      .map((x) => `<button type="button" class="ha-row" data-id="${esc(x.id)}"><b>${esc(x.name)}</b><span>${esc(x.id)} · ${esc(x.state)}${x.unit ? ` ${esc(x.unit)}` : ''}</span></button>`).join('') || '<p class="muted">Nichts gefunden.</p>';
-    modal({
-      title: 'Entität aus Home Assistant hinzufügen',
-      body: `<input type="search" data-q placeholder="z. B. Wohnzimmer, light., Jalousie …" autofocus><div class="ha-list">${rows('')}</div>
-        <p class="muted sm">Plantboard wählt das passende Symbol: Licht → Lampe, Schalter → Steckdose, Rollladen → Jalousie, Kontakte → Melder, alles andere → Wert.</p>`,
-      buttons: [['Schließen', null]],
-      wide: true,
-      onMount(f) {
-        const list = f.querySelector('.ha-list');
-        f.querySelector('[data-q]').addEventListener('input', (ev) => { list.innerHTML = rows(ev.target.value); });
-        list.addEventListener('click', (ev) => {
-          const b = ev.target.closest('[data-id]');
-          if (!b) return;
-          const x = ents.find((y) => y.id === b.dataset.id);
-          const t = symbolFor(x);
-          const r = wrap.getBoundingClientRect();
-          const p = toSvg(r.left + r.width / 2, r.top + r.height / 2);
-          addElement(t, p.x - SYMBOLS[t].w / 2 + (Math.random() - 0.5) * 80, p.y - SYMBOLS[t].h / 2 + (Math.random() - 0.5) * 80, { entity: x.id, label: x.name });
-          toast(`${x.name} hinzugefügt`, 'ok');
-        });
+    await pickSource({
+      title: 'Entität aus Home Assistant hinzufügen', modbus: false, entityField: true,
+      hint: 'Tippen fügt die Entität mit passendem Symbol ein (Licht → Lampe, Schalter → Steckdose, Rollladen → Jalousie, Kontakt → Melder, sonst Wert). Mehrere nacheinander möglich.',
+      onPick(id) {
+        const x = (S.haEntities || []).find((y) => y.id === id);
+        if (!x) return;
+        const t = symbolFor(x);
+        const r = wrap.getBoundingClientRect();
+        const p = toSvg(r.left + r.width / 2, r.top + r.height / 2);
+        addElement(t, p.x - SYMBOLS[t].w / 2 + (Math.random() - 0.5) * 80, p.y - SYMBOLS[t].h / 2 + (Math.random() - 0.5) * 80, { entity: x.id, label: x.name });
+        toast(`${x.name} hinzugefügt`, 'ok');
       },
     });
   }
@@ -780,16 +770,10 @@ export function mountHmi(root, opts = {}) {
     const v = val ?? '';
     let input;
     switch (d.t) {
-      case 'tag': input = `<select id="${id}" data-k="${d.k}">${tagOptions(v)}</select>`; break;
+      case 'tag': case 'entity':
+        return `<div class="fld"><span>${esc(d.l)}</span><div class="srcrow"><button type="button" class="srcbtn" data-pick="${d.k}">${sourceSummary(v, { entityField: d.t === 'entity' })}</button></div></div>`;
       case 'page': input = `<select id="${id}" data-k="${d.k}"><option value="">—</option>${S.project.pages.map((p) => `<option value="${p.id}" ${p.id === v ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`; break;
       case 'sel': input = `<select id="${id}" data-k="${d.k}">${d.o.map(([o, l]) => `<option value="${esc(o)}" ${o === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`; break;
-      case 'entity': {
-        const ents = (S.haEntities || []).filter((x) => !d.dom || d.dom.includes(x.domain));
-        const hint = S.haStatus?.mode === 'off' ? '<small class="muted">Home Assistant nicht verbunden (nur in Home Assistant verfügbar)</small>' : '';
-        input = `<input id="${id}" type="search" list="dl_${d.k}" data-k="${d.k}" value="${esc(v)}" placeholder="Name oder Entität suchen …" autocomplete="off">
-          <datalist id="dl_${d.k}">${ents.map((x) => `<option value="${esc(x.id)}">${esc(x.name)} · ${esc(x.state)}${x.unit ? ` ${esc(x.unit)}` : ''}</option>`).join('')}</datalist>${hint}`;
-        break;
-      }
       case 'bool': return `<label class="chk"><input type="checkbox" data-k="${d.k}" ${v ? 'checked' : ''}> ${esc(d.l)}</label>`;
       case 'color': input = `<div class="colrow"><input type="color" data-k="${d.k}" value="${esc(/^#[0-9a-f]{6}$/i.test(v) ? v : '#000000')}"><input type="text" data-k="${d.k}" value="${esc(v)}"></div>`; break;
       case 'num': input = `<input id="${id}" type="number" step="any" data-k="${d.k}" value="${esc(v)}">`; break;
@@ -854,6 +838,7 @@ export function mountHmi(root, opts = {}) {
         drawOverlay();
       });
     });
+    propsEl.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => pickFor(e, s, b.dataset.pick)));
     propsEl.querySelectorAll('[data-upload]').forEach((b) => b.addEventListener('click', async () => {
       const f = await pickFile('image/*');
       if (!f) return;
@@ -863,6 +848,49 @@ export function mountHmi(root, opts = {}) {
       rerenderEl(e); changed(false);
     }));
     bindOps(e);
+  }
+
+  /** Was passt zu diesem Feld? (für „Passend“ in der Auswahl) */
+  function wantFor(e, s, d) {
+    const PFX = { TI: ['temperature'], TIA: ['temperature'], PI: ['pressure', 'atmospheric_pressure'], PIA: ['pressure', 'atmospheric_pressure'], FI: ['volume_flow_rate'], MI: ['humidity', 'moisture'], JI: ['power', 'energy', 'current', 'voltage'] };
+    const PFXL = { TI: 'Temperatur', TIA: 'Temperatur', PI: 'Druck', PIA: 'Druck', FI: 'Durchfluss', MI: 'Feuchte', JI: 'Leistung & Energie' };
+    if (s.type === 'sensor') return PFX[e.p.prefix] ? { dc: PFX[e.p.prefix], label: PFXL[e.p.prefix] } : { kind: 'num', label: 'Messwerte' };
+    const l = d.l.toLowerCase();
+    if (/temperatur/.test(l)) return { dc: ['temperature'], label: 'Temperatur' };
+    if (/feuchte/.test(l)) return { dc: ['humidity', 'moisture'], label: 'Feuchte' };
+    if (/leistung/.test(l)) return { dc: ['power'], label: 'Leistung' };
+    if (/druck/.test(l)) return { dc: ['pressure', 'atmospheric_pressure'], label: 'Druck' };
+    if (/kontakt|binär/.test(l)) return { kind: 'bin', label: 'Kontakte & Schalter' };
+    if (d.t === 'entity') return null;
+    if (['value', 'bar', 'gauge', 'trend', 'setpoint'].includes(s.type) || /füllstand|stellung|modulation|%|spiegel|höhe/.test(l)) return { kind: 'num', label: 'Messwerte' };
+    if (s.type === 'lamp' || /läuft|störung|aktiv|ein\b|befehl|rückmeldung|sichtbar|betrieb|heizt|kocht|meldung/.test(l)) return { kind: 'bin', label: 'Ein/Aus-Zustände' };
+    return null;
+  }
+
+  async function pickFor(e, s, k) {
+    const d = [...s.props, ...COMMON_PROPS].find((x) => x.k === k);
+    const isEnt = d.t === 'entity';
+    const v = await pickSource({
+      value: e.p[k] || '', title: `${s.name}: ${d.l}`, modbus: !isEnt, domains: isEnt ? d.dom : null, want: wantFor(e, s, d), entityField: isEnt,
+    });
+    if (v === null || v === (e.p[k] || '')) return;
+    pushUndo();
+    e.p[k] = v;
+    // Vorschläge aus Home Assistant: Beschriftung und Messstellen-Kennung
+    const haId = isEnt ? v : String(v).startsWith('ha:') ? v.slice(3) : '';
+    const ent = haId && (S.haEntities || []).find((x) => x.id === haId);
+    const first = s.props.find((x) => x.t === 'tag' || x.t === 'entity');
+    const notes = [];
+    if (ent && first?.k === k && s.type !== 'trend') {
+      const lp = s.props.find((x) => x.k === 'label');
+      if (lp && (!e.p.label || e.p.label === lp.d)) { e.p.label = ent.name; notes.push('Beschriftung'); }
+    }
+    if (ent && s.type === 'sensor' && k === 'tag') {
+      const pf = prefixFor(ent.dc);
+      if (pf && !String(e.p.prefix || '').startsWith(pf)) { e.p.prefix = pf; notes.push(`Kennung ${pf}`); }
+    }
+    rerenderEl(e); setDirty(true); drawOverlay(); renderProps();
+    if (notes.length) toast(`Übernommen aus Home Assistant: ${notes.join(' und ')}`);
   }
 
   function bindOps(e) {
