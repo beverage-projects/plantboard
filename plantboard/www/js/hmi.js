@@ -86,6 +86,7 @@ export function mountHmi(root, opts = {}) {
     history,
     ha: (id) => (id ? S.ha[id] : undefined),
     fh: (id, dec) => fmtHa(id, dec),
+    unit: (id) => (!id ? '' : isHa(id) ? S.ha[id.slice(3)]?.a?.unit_of_measurement || '' : tagById(id)?.unit || ''),
     act: (entity, action, value, confirmText) => { if (!edit() && controlOk()) haAct(entity, action, value, confirmText); },
   };
   const controlOk = () => S.project.settings.allowControl !== false;
@@ -133,6 +134,7 @@ export function mountHmi(root, opts = {}) {
     svg.innerHTML = `<defs><pattern id="gridp" width="${gs}" height="${gs}" patternUnits="userSpaceOnUse"><path d="M${gs} 0H0V${gs}" class="gridline"/></pattern>
       <pattern id="gridP" width="${gs * 10}" height="${gs * 10}" patternUnits="userSpaceOnUse"><rect width="${gs * 10}" height="${gs * 10}" fill="url(#gridp)"/><path d="M${gs * 10} 0H0V${gs * 10}" class="gridline major"/></pattern></defs>
       <rect class="page-bg" width="${pg.width}" height="${pg.height}" fill="${esc(pg.background || '#1b2330')}"/>
+      ${pg.bgImage ? `<image class="page-img" href="${esc(pg.bgImage)}" x="0" y="0" width="${pg.width}" height="${pg.height}" preserveAspectRatio="xMidYMid meet" opacity="${Math.min(100, Math.max(5, Number(pg.bgOpacity ?? 100))) / 100}" ${pg.bgInvert ? 'style="filter:invert(1) hue-rotate(180deg)"' : ''} pointer-events="none"/>` : ''}
       ${edit() && st.showGrid ? `<rect width="${pg.width}" height="${pg.height}" fill="url(#gridP)" pointer-events="none"/>` : ''}
       <g class="layer">${pg.elements.map(elHtml).join('')}</g><g class="overlay"></g>`;
     svg.querySelectorAll('.layer > .el').forEach((g) => fixLabels(g, elById(g.dataset.id)));
@@ -398,7 +400,7 @@ export function mountHmi(root, opts = {}) {
   function startDraw(type = 'pipe') {
     st.sel.clear();
     st.draw = { points: [], cursor: null, type };
-    hintEl.textContent = `${type === 'wall' ? 'Wand' : 'Rohr'} zeichnen: Klicken = Punkt setzen · Doppelklick/Enter = fertig · Esc = abbrechen · Shift = schräg`;
+    hintEl.textContent = `${SYMBOLS[type]?.drawHint || 'Rohr zeichnen'}: Klicken = Punkt setzen · Doppelklick/Enter = fertig · Esc = abbrechen · Shift = schräg`;
     hmiEl.classList.add('drawing');
     renderProps();
     drawOverlay();
@@ -906,6 +908,7 @@ export function mountHmi(root, opts = {}) {
   // ---------------- Seiten-Dialog ----------------
   async function pagesDialog() {
     const pg = page();
+    const bg = { img: pg.bgImage || '', ratio: null };
     const res = await modal({
       title: 'Seiten verwalten',
       wide: true,
@@ -918,11 +921,45 @@ export function mountHmi(root, opts = {}) {
           <label class="fld"><span>Rastergröße</span><input name="grid" type="number" value="${pg.grid || 10}"></label>
           <label class="chk"><input name="start" type="checkbox" ${S.project.settings.startPage === pg.id ? 'checked' : ''}> Startseite</label>
         </div>
+        <div class="psec">Hintergrundbild (z. B. Grundriss)</div>
+        <div class="bgimg-row"><div class="bgimg-prev" data-r="prev"></div>
+          <div class="bgimg-ctl">
+            <div class="btnrow"><button type="button" class="btn sm" data-r="pick">Bild wählen …</button><button type="button" class="btn sm" data-r="rm">Entfernen</button></div>
+            <label class="fld"><span>Deckkraft: <b data-r="opv">${Number(pg.bgOpacity ?? 100)} %</b></span><input name="bgop" type="range" min="10" max="100" step="5" value="${Number(pg.bgOpacity ?? 100)}"></label>
+            <label class="chk"><input name="bginv" type="checkbox" ${pg.bgInvert ? 'checked' : ''}> Farben umkehren (helle Pläne dunkel darstellen)</label>
+            <label class="chk"><input name="bgfit" type="checkbox"> Seitenhöhe an das Bild anpassen</label>
+            <small class="muted">JPG oder PNG, z. B. Foto oder Screenshot vom Bauplan. Große Bilder werden automatisch verkleinert. PDF bitte vorher als Bild speichern.</small>
+          </div></div>
         <div class="btnrow"><button type="button" class="btn sm" data-v="add">+ Neue Seite</button><button type="button" class="btn sm" data-v="copy">Seite duplizieren</button>
         <button type="button" class="btn sm" data-v="left">◀ Nach links</button><button type="button" class="btn sm" data-v="right">Nach rechts ▶</button>
         <button type="button" class="btn sm danger" data-v="del">Seite löschen</button></div>`,
       buttons: [['Abbrechen', null], ['Übernehmen', 'ok', 'primary']],
-      onOk: (f) => ({ name: f.name.value, bg: f.bg.value, width: Number(f.width.value), height: Number(f.height.value), grid: Number(f.grid.value), start: f.start.checked }),
+      onMount(f) {
+        const prev = f.querySelector('[data-r=prev]');
+        const show = () => {
+          prev.innerHTML = bg.img ? `<img src="${bg.img}" alt="" style="opacity:${f.bgop.value / 100};${f.bginv.checked ? 'filter:invert(1) hue-rotate(180deg)' : ''}">` : '<span class="muted sm">kein Bild</span>';
+          f.querySelector('[data-r=rm]').disabled = !bg.img;
+          f.querySelector('[data-r=opv]').textContent = `${f.bgop.value} %`;
+        };
+        f.bgop.addEventListener('input', show);
+        f.bginv.addEventListener('change', show);
+        f.querySelector('[data-r=rm]').addEventListener('click', () => { bg.img = ''; show(); });
+        f.querySelector('[data-r=pick]').addEventListener('click', async () => {
+          const file = await pickFile('image/*');
+          if (!file) return;
+          try {
+            const r = await compressImage(file);
+            bg.img = r.data; bg.ratio = r.h / r.w;
+            f.bgfit.checked = true;
+            // Helle Pläne (überwiegend weiß) gleich dunkel darstellen
+            if (r.bright > 0.6) { f.bginv.checked = true; f.bgop.value = 60; }
+            show();
+          } catch (err) { toast(err.message, 'err'); }
+        });
+        show();
+      },
+      onOk: (f) => ({ name: f.name.value, bg: f.bg.value, width: Number(f.width.value), height: Number(f.height.value), grid: Number(f.grid.value), start: f.start.checked,
+        bgop: Number(f.bgop.value), bginv: f.bginv.checked, bgfit: f.bgfit.checked }),
     });
     if (!res) return;
     const pages = S.project.pages;
@@ -931,6 +968,12 @@ export function mountHmi(root, opts = {}) {
       pg.name = res.name || pg.name; pg.background = res.bg;
       pg.width = Math.max(200, res.width || 1600); pg.height = Math.max(200, res.height || 900); pg.grid = Math.max(1, res.grid || 10);
       if (res.start) S.project.settings.startPage = pg.id;
+      if (bg.img) { pg.bgImage = bg.img; pg.bgOpacity = res.bgop; pg.bgInvert = res.bginv; } else { delete pg.bgImage; delete pg.bgOpacity; delete pg.bgInvert; }
+      if (bg.img && res.bgfit) {
+        let ratio = bg.ratio;
+        if (!ratio) ratio = await imageRatio(bg.img);
+        if (ratio) pg.height = Math.max(200, Math.round(pg.width * ratio));
+      }
     } else if (res === 'add' || res === 'copy') {
       const np = res === 'copy' ? { ...JSON.parse(JSON.stringify(pg)), id: uid('p_'), name: `${pg.name} (Kopie)` } : { id: uid('p_'), name: `Seite ${pages.length + 1}`, width: pg.width, height: pg.height, background: pg.background, grid: pg.grid, elements: [] };
       if (res === 'copy') np.elements.forEach((e) => { e.id = uid('e'); });
@@ -947,6 +990,30 @@ export function mountHmi(root, opts = {}) {
     setDirty(true);
     st.fit = true;
     showPage(st.pageId);
+  }
+
+  /** Bild verkleinern (max. 2400 px) und als JPEG einbetten; liefert auch die Helligkeit (0..1) */
+  async function compressImage(file, maxSide = 2400) {
+    if (file.size > 30e6) throw new Error('Bild zu groß (max. 30 MB)');
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Bild konnte nicht gelesen werden (JPG oder PNG verwenden)')); i.src = url; });
+      const sc = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.max(1, Math.round(img.naturalWidth * sc)); const h = Math.max(1, Math.round(img.naturalHeight * sc));
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const g = c.getContext('2d');
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
+      g.drawImage(img, 0, 0, w, h);
+      // mittlere Helligkeit aus einer kleinen Stichprobe
+      const t = document.createElement('canvas'); t.width = 32; t.height = 32;
+      const tg = t.getContext('2d'); tg.drawImage(c, 0, 0, 32, 32);
+      const d = tg.getImageData(0, 0, 32, 32).data;
+      let sum = 0; for (let i = 0; i < d.length; i += 4) sum += (d[i] + d[i + 1] + d[i + 2]) / 765;
+      return { data: c.toDataURL('image/jpeg', 0.85), w, h, bright: sum / (d.length / 4) };
+    } finally { URL.revokeObjectURL(url); }
+  }
+  function imageRatio(src) {
+    return new Promise((res) => { const i = new Image(); i.onload = () => res(i.naturalHeight / i.naturalWidth); i.onerror = () => res(null); i.src = src; });
   }
 
   async function save() {

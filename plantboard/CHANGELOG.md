@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.0 – Energie, eigener Grundriss, Dashboard-Karte
+- Neue Energie-Symbole (Bereiche Zuhause und Heizungsanlage): PV-Anlage mit Leistung und Tagesertrag, Batteriespeicher mit Ladestand und Laden/Entladen, Stromnetz mit Bezug/Einspeisung, Wallbox, Hausverbrauch, Wechselrichter
+- Stromleitung zum Zeichnen: Fluss läuft je nach Vorzeichen vorwärts oder rückwärts, Geschwindigkeit folgt der Leistung
+- Energiefluss-Übersicht: PV, Netz, Batterie, Haus und Wallbox mit animierten Flüssen – Hausverbrauch wird bei Bedarf berechnet
+- Leistungen in W oder kW werden automatisch erkannt und ab 1.000 W in kW angezeigt
+- Eigener Grundriss als Hintergrundbild je Seite (Seiten… → Hintergrundbild): automatische Verkleinerung, Deckkraft, Farben umkehren für helle Pläne, Seitenhöhe passend zum Bild; Räume mit durchsichtigem Boden
+- Dashboard-Karte „Plantboard“ für Home-Assistant-Dashboards: unter Projekt → Dashboard-Karte mit einem Klick einrichten, YAML zum Kopieren, Karten-Editor im Dashboard
+- Rohrleitung: Durchfluss-Geschwindigkeit kann dem Wert folgen (Option „Geschwindigkeit folgt dem Wert“)
+
 ## 1.6.4
 - Enthält das neue Auswahlfenster aus 1.6.2 (war im Release 1.6.3 nicht enthalten)
 - Bessere Fehlermeldung, wenn Home Assistant keine Entitäten liefert; Verbindungsdetails im Protokoll

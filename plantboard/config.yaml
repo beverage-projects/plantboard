@@ -1,10 +1,10 @@
 name: Plantboard
-version: "1.6.4"
+version: "1.7.0"
 slug: plantboard
 # Für den Verkauf: Zeile aktivieren, damit HA das fertige Image lädt (siehe VERKAUF.md)
 image: ghcr.io/beverage-projects/{arch}-plantboard
 description: >-
-  [Kostenlose Beta] Visualisierung für Home Assistant by Beverage Projects: Grundriss mit Lampen und Jalousien, Behälter, Pumpen,
+  [Kostenlose Beta] Visualisierung für Home Assistant by Beverage Projects: Grundriss mit Lampen und Jalousien, Energiefluss mit PV und Batterie, Behälter, Pumpen,
   Ventile, Brauerei-Tanks, animierte Durchflüsse, Temperaturen, Trends und Alarme – mit grafischem Editor (Modbus TCP).
 url: https://github.com/beverage-projects/plantboard
 arch:

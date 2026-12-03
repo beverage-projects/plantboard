@@ -102,6 +102,33 @@ Pumpen, Lüfter, Ventile, Kessel und Wärmepumpen zeigen **Betrieb** (grün, ani
 
 Optional kann in der App-Konfiguration unter **Netzwerk** der Port 8099 freigegeben werden (Direktzugriff `http://<HA-IP>:8099/?kiosk=1`). **Achtung:** Dieser Zugang hat keine Anmeldung – jeder im Netz kann dann die Anlagenwerte sehen und das Projekt bearbeiten. Nur im vertrauenswürdigen Netz verwenden.
 
+## Energie
+
+Im Bereich **Zuhause → Energie** bzw. **Heizungsanlage → Strom & Energie** liegen PV-Anlage, Batteriespeicher, Stromnetz, Wallbox, Hausverbrauch, Wechselrichter, **Stromleitung** und die **Energiefluss-Übersicht**. Leistungen dürfen in W oder kW kommen (Einheit wird erkannt).
+
+- **Vorzeichen:** Netz + = Bezug / − = Einspeisung, Batterie + = Laden / − = Entladen. Liefert dein Wechselrichter es andersherum, „Vorzeichen umkehren“ anhaken.
+- **Stromleitung** wie ein Rohr zeichnen und eine Leistung zuordnen: Der Fluss läuft bei negativen Werten rückwärts und wird mit steigender Leistung schneller.
+- **Energiefluss:** PV, Netz und Batterie zuordnen; ohne Hausverbrauch wird er aus der Bilanz berechnet. Die Aufteilung folgt der üblichen Logik: PV zuerst ins Haus, dann in die Batterie, Rest ins Netz.
+
+## Eigener Grundriss als Hintergrund
+
+Im Editor **Seiten… → Hintergrundbild → Bild wählen**: Foto oder Screenshot vom Bauplan (JPG/PNG). Große Bilder werden auf 2400 px verkleinert und ins Projekt eingebettet. Helle Pläne werden automatisch umgekehrt (dunkel) und halb durchsichtig dargestellt; beides lässt sich anpassen. Danach Räume, Lampen und Sensoren auf den Plan setzen – Räume mit „Deckkraft Boden“ 0 % lassen den Plan durchscheinen.
+
+## Dashboard-Karte
+
+Plantboard-Seiten lassen sich direkt in ein Home-Assistant-Dashboard einbetten:
+
+1. **Projekt → Dashboard-Karte → In Home Assistant einrichten** (registriert die Karte als Dashboard-Ressource).
+2. Dashboard neu laden, **Bearbeiten → Karte hinzufügen** → „Plantboard“ suchen – oder „Manuell“ und das angezeigte YAML einfügen:
+
+```yaml
+type: custom:plantboard-card
+page: "Erdgeschoss"
+aspect_ratio: "16:9"
+```
+
+Optionen: `page` (Seitenname, leer = Startseite), `aspect_ratio` oder `height` (z. B. `500px`), `controls: true` zeigt Seitenleiste und Zoom. Die Karte wird von GitHub über jsDelivr geladen und nutzt den Ingress-Zugang von Home Assistant – sie funktioniert daher für Benutzer mit Administratorrechten. Für Wandtablets mit eigenem Benutzer den Direktzugriff (Port 8099, `?kiosk=1&page=Name`) als Webseiten-Karte verwenden. Bei Updates hebt Plantboard die eingerichtete Karte automatisch auf die passende Version.
+
 ## Updates
 
 Ist eine neue Version veröffentlicht, erscheint oben **„⬆ Update x.y.z“**. Ein Tipp zeigt die Änderungen und führt zur App-Seite in Home Assistant, wo das Update installiert wird (das Projekt bleibt erhalten). Unter **Projekt → System** lässt sich sofort prüfen.

@@ -20,7 +20,7 @@ const ROUTES = {
 let current = null;
 
 function shell() {
-  document.body.innerHTML = `<div class="app ${kiosk ? 'kiosk' : ''}">
+  document.body.innerHTML = `<div class="app ${kiosk ? 'kiosk' : ''} ${params.has('embed') ? 'embed' : ''} ${params.has('embed') && params.get('page') ? 'onepage' : ''}">
     <header class="top">
       <div class="brand"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="2" y="3" width="20" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 13l3-4 3 3 4-5" fill="none" stroke="#22c55e" stroke-width="2"/><path d="M8 21h8M12 17v4" stroke="currentColor" stroke-width="2"/></svg>
         <span class="title"></span></div>

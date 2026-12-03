@@ -15,6 +15,9 @@ Prozessvisualisierung (HMI) für Home Assistant mit Modbus TCP: Anlagenbilder mi
 - **Anlagenbilder wie in der Gebäudeleittechnik** – Kessel, Pufferspeicher, Pumpen, Mischer, Wärmetauscher, Heizkörper, Rohrleitungen mit animiertem Durchfluss und Temperaturfarben
 - **Modbus TCP** – mehrere Verbindungen, Coils, Inputs, Input- und Holding-Register, alle gängigen Datentypen und Wortreihenfolgen, CSV-Import
 - **Zuhause** – Grundriss mit Räumen, Wänden, Türen und Fenstern; Lampen, Steckdosen, Jalousien und Kontakte aus Home Assistant, live und bedienbar
+- **Energiefluss** – PV-Anlage, Batteriespeicher, Netz, Wallbox, Wechselrichter und Stromleitungen mit animiertem Leistungsfluss, dazu eine fertige Energiefluss-Übersicht
+- **Eigener Grundriss als Hintergrund** – Bauplan oder Foto hochladen und Symbole darauf setzen
+- **Dashboard-Karte** – Plantboard-Seiten direkt in ein Home-Assistant-Dashboard einbetten
 - **Heizung und Brauerei** – Symbolbereiche für Heizungsanlagen und Brauereien (Gärtank, Läuterbottich, Würzepfanne, Whirlpool, Würzekühler …), Demo-Brauerei inklusive
 - **Grafischer Editor im Browser** – Symbole per Klick platzieren, Rohre zeichnen, ohne YAML und ohne Programmieren
 - **Trends, Alarme, Kiosk-Ansicht** für Wandtablets, Werte optional als Home-Assistant-Sensoren
@@ -28,8 +31,10 @@ Prozessvisualisierung (HMI) für Home Assistant mit Modbus TCP: Anlagenbilder mi
 | ![Editor mit Symbolpalette und Eigenschaften](docs/screenshots/editor.jpg) | ![Trendkurven, Rundinstrumente und Balkenanzeige](docs/screenshots/trends.jpg) |
 | **Zuhause: Grundriss** | **Grundriss bearbeiten** |
 | ![Grundriss mit Lampen, Jalousien und Kontakten](docs/screenshots/zuhause.jpg) | ![Editor mit Bereich Zuhause](docs/screenshots/zuhause-editor.jpg) |
-| **Brauerei: Sudhaus** | **Brauerei: Gär- & Lagerkeller** |
-| ![Sudhaus mit Maischbottich, Läuterbottich, Würzepfanne, Whirlpool und Würzekühler](docs/screenshots/brauerei-sudhaus.jpg) | ![Gärtanks mit Kühlzonen, Drucktank und Lagertank](docs/screenshots/brauerei-keller.jpg) |
+| **Energiefluss** | **Brauerei: Sudhaus** |
+| ![Energiefluss mit PV, Batterie, Netz, Haus und Wallbox](docs/screenshots/energie.jpg) | ![Sudhaus mit Maischbottich, Läuterbottich, Würzepfanne, Whirlpool und Würzekühler](docs/screenshots/brauerei-sudhaus.jpg) |
+| **Brauerei: Gär- & Lagerkeller** | |
+| ![Gärtanks mit Kühlzonen, Drucktank und Lagertank](docs/screenshots/brauerei-keller.jpg) | |
 | **Variablen / Register** | **Modbus-Verbindungen** |
 | ![Variablenliste mit Live-Werten](docs/screenshots/variablen.jpg) | ![Verbindungsübersicht](docs/screenshots/verbindungen.jpg) |
 

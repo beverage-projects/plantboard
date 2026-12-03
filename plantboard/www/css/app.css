@@ -441,3 +441,66 @@ svg.cv { user-select: none; -webkit-user-select: none; touch-action: none; font-
 .upd-v ul { margin: 4px 0; padding-left: 18px; } .upd-v li { margin: 3px 0; } .upd-v p { margin: 4px 0; }
 .upd-act { margin: 12px 0 8px; }
 .upd-act .btn { display: inline-block; text-decoration: none; }
+
+/* ---------- Energie (1.7.0) ---------- */
+.en-pv { fill: #0c1e3e; stroke: #64748b; stroke-width: 2; stroke-linejoin: round; }
+.en-pv-cells line { stroke: #93c5fd40; stroke-width: 1; }
+.en-pv-shine { fill: #facc15; opacity: .08; pointer-events: none; transition: opacity 1s; mix-blend-mode: screen; }
+.en-on .en-pv { stroke: #facc15; }
+.en-bar-bg { fill: #1e293b; } .en-bar-pv { fill: #facc15; transition: width .8s; }
+.en-batt-cap { fill: #64748b; }
+.en-batt { fill: #0f172a; stroke: #94a3b8; stroke-width: 2.5; }
+.en-batt-lvl { fill: #22c55e; transition: y .8s, height .8s; }
+.en-mid .en-batt-lvl { fill: #eab308; } .en-low .en-batt-lvl { fill: #ef4444; }
+.en-batt-soc { fill: #f8fafc; font-size: 15px; font-weight: 700; paint-order: stroke; stroke: #0f172acc; stroke-width: 3px; }
+.en-charge .en-batt { stroke: #22c55e; } .en-discharge .en-batt { stroke: #f59e0b; }
+.en-mast path { fill: none; stroke: #94a3b8; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.en-import .en-mast path { stroke: #f87171; } .en-export .en-mast path { stroke: #4ade80; }
+.en-wb { fill: #1e293b; stroke: #94a3b8; stroke-width: 2; }
+.en-wb-disp { fill: #0b1220; } .en-on .en-wb-disp { fill: #14532d; }
+.en-bolt { fill: #475569; } .en-on .en-bolt { fill: #facc15; animation: enpulse 1.4s ease-in-out infinite; }
+.en-cable { fill: none; stroke: #475569; stroke-width: 3; stroke-linecap: round; }
+.en-wb-plug { fill: #334155; } .en-plugged .en-cable, .en-plugged .en-wb-plug { stroke: #94a3b8; fill: #64748b; }
+.en-plugged .en-cable { fill: none; }
+.en-on .en-wb { stroke: #22c55e; }
+.en-roof { fill: none; stroke: #94a3b8; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.en-house { fill: #1e293b; stroke: #94a3b8; stroke-width: 2; } .en-house-door { fill: #0b1220; }
+.en-inv { fill: #1e293b; stroke: #94a3b8; stroke-width: 2; } .en-on .en-inv { stroke: #22c55e; }
+.en-inv-diag { stroke: #64748b; stroke-width: 1.5; } .en-inv-t { fill: #cbd5e1; font-size: 18px; font-weight: 700; }
+.en-inv-ac { fill: none; stroke: #cbd5e1; stroke-width: 2; }
+.st-fault .en-inv { fill: #4a1717; stroke: #ef4444; }
+.en-line { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: .35; }
+.en-flow { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 2 14; opacity: 0; transition: opacity .4s; pointer-events: none; }
+.en-flow.on { opacity: 1; animation: enflow .7s linear infinite; }
+.en-flow.on.rev { animation-direction: reverse; }
+.en-lineval { paint-order: stroke; stroke: #0f172acc; stroke-width: 3px; }
+@keyframes enflow { to { stroke-dashoffset: -16; } }
+@keyframes enpulse { 50% { opacity: .45; } }
+/* Energiefluss-Übersicht */
+.ef-card { stroke: #24324d; }
+.ef-line { fill: none; stroke: #334155; stroke-width: 2; opacity: .35; }
+.ef-line.on { opacity: .9; }
+.ef-flow { fill: none; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 1 13; opacity: 0; transition: opacity .4s; }
+.ef-flow.on { opacity: 1; animation: enflow 1.2s linear infinite; }
+.ef-pv_home, .ef-pv_batt, .ef-pv_grid { stroke: #facc15; }
+.ef-grid_home, .ef-grid_batt { stroke: #60a5fa; }
+.ef-batt_home, .ef-batt_grid { stroke: #4ade80; }
+.ef-home_wb { stroke: #c084fc; }
+.ef-line.ef-pv_home, .ef-line.ef-pv_batt, .ef-line.ef-pv_grid, .ef-line.ef-grid_home, .ef-line.ef-grid_batt, .ef-line.ef-batt_home, .ef-line.ef-batt_grid, .ef-line.ef-home_wb { stroke-width: 2; }
+.ef-ring { fill: #0b1220; stroke: #475569; stroke-width: 3; transition: stroke .4s; }
+.ef-pv.on .ef-ring { stroke: #facc15; } .ef-grid.on .ef-ring { stroke: #60a5fa; } .ef-batt.on .ef-ring { stroke: #4ade80; }
+.ef-home .ef-ring { stroke: #e2e8f0; } .ef-wb.on .ef-ring { stroke: #c084fc; }
+.ef-ico { dominant-baseline: middle; }
+.ef-val { fill: #f8fafc; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ef-name { fill: #94a3b8; font-size: 12px; }
+.ef-sub { fill: #cbd5e1; font-size: 11px; }
+.bgimg-row { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.bgimg-prev { width: 200px; height: 140px; border: 1px solid var(--line); border-radius: 8px; background: #1b2330; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
+.bgimg-prev img { max-width: 100%; max-height: 100%; }
+.bgimg-ctl { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 6px; }
+.bgimg-ctl input[type=range] { width: 100%; }
+pre.yaml { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 12.5px; white-space: pre-wrap; margin: 8px 0; color: #a5f3fc; }
+details summary { cursor: pointer; color: var(--muted); margin-top: 6px; }
+/* In der Dashboard-Karte */
+.embed .zoombar [data-z=kiosk] { display: none; }
+.onepage .hmi-bar { display: none !important; }

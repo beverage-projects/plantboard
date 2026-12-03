@@ -519,6 +519,18 @@ export function mountProject(root) {
           <p class="muted sm">Ausschalten, wenn diese Anzeige nur informieren soll (z. B. Wandtablet im Flur). Einzelne Symbole lassen sich zusätzlich im Editor sperren.</p>
           ${S.haStatus.error ? `<p class="sm err">${esc(S.haStatus.error)}</p>` : ''}
         </div>
+        <div class="card"><div class="card-h"><b>Dashboard-Karte</b><span class="badge" data-r="cardst">…</span></div>
+          <p class="muted">Plantboard-Seiten direkt in ein Home-Assistant-Dashboard einbetten – z. B. den Grundriss oder den Energiefluss neben anderen Karten.</p>
+          <div class="btnrow"><button class="btn primary" data-a="card-install">In Home Assistant einrichten</button></div>
+          <p class="muted sm" data-r="cardmsg"></p>
+          <div class="grid2"><label class="fld"><span>Seite</span><select data-cardsel="page">${p.pages.map((x) => `<option value="${esc(x.name)}">${esc(x.name)}</option>`).join('')}</select></label>
+          <label class="fld"><span>Format</span><select data-cardsel="ratio">${['16:9', '4:3', '3:2', '1:1', '21:9'].map((r) => `<option>${r}</option>`).join('')}</select></label></div>
+          <pre class="yaml" data-r="yaml"></pre>
+          <div class="btnrow"><button class="btn sm" data-a="card-copy">YAML kopieren</button></div>
+          <p class="muted sm">Im Dashboard: <b>Bearbeiten → Karte hinzufügen → Manuell</b> und den Text einfügen – oder in der Kartenauswahl „Plantboard“ suchen. Die Karte funktioniert für Benutzer mit Administratorrechten; für Wandtablets mit eigenem Benutzer den Direktzugriff (Kiosk, unten) verwenden.</p>
+          <details class="sm"><summary>Manuell einrichten (Dashboards im YAML-Modus)</summary>
+            <p class="muted">Einstellungen → Dashboards → ⋮ → Ressourcen → Ressource hinzufügen, Typ „JavaScript-Modul“:</p><code class="url" data-r="cardurl"></code></details>
+        </div>
         <div class="card"><div class="card-h"><b>Sichern &amp; Wiederherstellen</b></div>
           <p class="muted">Das Projekt liegt in <code>/data/project.json</code> und ist Teil der Home-Assistant-Backups.</p>
           <div class="btnrow"><button class="btn" data-a="export">Projekt exportieren (JSON)</button><button class="btn" data-a="import">Projekt importieren…</button></div>
@@ -543,6 +555,28 @@ export function mountProject(root) {
           <div class="kv"><span>Live-Daten</span>${esc(S.live)}</div>
         </div>
       </div>`;
+  }
+  function cardYaml() {
+    const pgSel = root.querySelector('[data-cardsel=page]');
+    const rSel = root.querySelector('[data-cardsel=ratio]');
+    if (!pgSel) return '';
+    const y = `type: custom:plantboard-card\npage: "${pgSel.value.replace(/"/g, '\\"')}"\naspect_ratio: "${rSel.value}"`;
+    root.querySelector('[data-r=yaml]').textContent = y;
+    return y;
+  }
+  async function loadCardStatus() {
+    const st = root.querySelector('[data-r=cardst]');
+    if (!st) return;
+    cardYaml();
+    try {
+      const c = await api('GET', 'api/card');
+      root.querySelector('[data-r=cardurl]').textContent = c.url;
+      st.className = `badge ${c.registered && c.current ? 'ok' : c.error ? 'err' : ''}`;
+      st.textContent = c.registered ? (c.current ? 'eingerichtet' : 'veraltet') : c.available ? 'nicht eingerichtet' : 'nicht verfügbar';
+      root.querySelector('[data-r=cardmsg]').textContent = c.error || (c.registered && !c.current ? 'Eine ältere Version der Karte ist eingerichtet – „In Home Assistant einrichten“ aktualisiert sie.' : '');
+      root.querySelector('[data-a=card-install]').textContent = c.registered ? (c.current ? 'Erneut einrichten' : 'Karte aktualisieren') : 'In Home Assistant einrichten';
+      root.querySelector('[data-a=card-install]').disabled = !c.available;
+    } catch (e) { st.textContent = 'Fehler'; root.querySelector('[data-r=cardmsg]').textContent = e.message; }
   }
   function licenseCard() {
     const l = S.license;
@@ -584,6 +618,14 @@ export function mountProject(root) {
       S.license = await api('DELETE', 'api/license');
       render();
     }
+    if (a === 'card-install') {
+      try { await api('POST', 'api/card/install'); toast('Dashboard-Karte eingerichtet – Dashboard einmal neu laden', 'ok'); } catch (e) { toast(e.message, 'err'); }
+      loadCardStatus();
+    }
+    if (a === 'card-copy') {
+      const y = cardYaml();
+      try { await navigator.clipboard.writeText(y); toast('YAML kopiert', 'ok'); } catch { toast('Kopieren nicht möglich – Text bitte markieren', 'err'); }
+    }
     if (a === 'upd-check') checkNow();
     if (a === 'upd-show') showUpdate();
     if (a === 'kiosk') { window.__pbStartKiosk = true; document.documentElement.requestFullscreen?.().catch(() => {}); location.hash = '#/hmi'; }
@@ -607,7 +649,9 @@ export function mountProject(root) {
       toast('Demo geladen', 'ok');
     }
   });
-  const offs = [on('project', render), on('license', render), on('hastatus', render)];
-  render();
+  root.addEventListener('change', (ev) => { if (ev.target.closest('[data-cardsel]')) cardYaml(); });
+  const full = () => { render(); loadCardStatus(); };
+  const offs = [on('project', full), on('license', full), on('hastatus', full)];
+  full();
   return { destroy: () => offs.forEach((f) => f()) };
 }

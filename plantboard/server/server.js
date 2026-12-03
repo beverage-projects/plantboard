@@ -18,7 +18,7 @@ const { demoProject, breweryProject } = require('./demo');
 const { LicenseManager } = require('./license');
 const PRODUCT = require('./product');
 
-const VERSION = '1.6.4';
+const VERSION = '1.7.0';
 const DATA_DIR = process.env.DATA_DIR || '/data';
 const PORT = Number(process.env.PORT) || 8099;
 const WWW = path.resolve(__dirname, '..', 'www');
@@ -99,6 +99,49 @@ if (hcfg) {
   hass.on('status', (st) => broadcast('hastatus', st));
   log.info(`Home Assistant: verbinde über ${hcfg.url}`);
 } else log.warn('Home Assistant: kein Zugang (SUPERVISOR_TOKEN fehlt) – Grundriss-Symbole ohne Daten');
+// ---------- Dashboard-Karte (Lovelace-Ressource) ----------
+const CARD_PREFIX = 'https://cdn.jsdelivr.net/gh/beverage-projects/plantboard@';
+const CARD_URL = `${CARD_PREFIX}v${VERSION}/card/plantboard-card.js`;
+async function lovelaceResources() {
+  if (!hass) throw new Error('Keine Verbindung zu Home Assistant');
+  return (await hass.wsCmd('lovelace/resources')) || [];
+}
+async function cardStatus() {
+  const out = { url: CARD_URL, registered: false, current: false, error: '', available: !!hass };
+  if (!hass) return { ...out, error: 'Nur verfügbar, wenn Plantboard als App in Home Assistant läuft' };
+  try {
+    const list = await lovelaceResources();
+    const mine = list.find((r) => String(r.url || '').startsWith(CARD_PREFIX) || /plantboard-card\.js/.test(String(r.url || '')));
+    return { ...out, registered: !!mine, current: mine?.url === CARD_URL, resUrl: mine?.url || '' };
+  } catch (e) { return { ...out, error: e.message }; }
+}
+/** Ressource anlegen oder auf diese Version aktualisieren (nur nach Klick des Nutzers bzw. für die eigene Ressource) */
+async function installCard() {
+  const list = await lovelaceResources();
+  const mine = list.find((r) => String(r.url || '').startsWith(CARD_PREFIX));
+  if (mine) {
+    if (mine.url !== CARD_URL) await hass.wsCmd('lovelace/resources/update', { resource_id: mine.id, res_type: 'module', url: CARD_URL });
+  } else {
+    try { await hass.wsCmd('lovelace/resources/create', { res_type: 'module', url: CARD_URL }); } catch (e) {
+      throw new Error(`Home Assistant hat die Ressource nicht angenommen (${e.message}). Bei Dashboards im YAML-Modus bitte manuell eintragen.`);
+    }
+  }
+  log.info(`Dashboard-Karte registriert: ${CARD_URL}`);
+  return { ok: true, ...(await cardStatus()) };
+}
+/** Beim Start: bereits eingerichtete Plantboard-Karte auf die passende Version heben */
+async function refreshCardResource() {
+  try {
+    const list = await lovelaceResources();
+    const mine = list.find((r) => String(r.url || '').startsWith(CARD_PREFIX));
+    if (mine && mine.url !== CARD_URL) {
+      await hass.wsCmd('lovelace/resources/update', { resource_id: mine.id, res_type: 'module', url: CARD_URL });
+      log.info(`Dashboard-Karte auf ${VERSION} aktualisiert`);
+    }
+  } catch { /* YAML-Modus oder keine Rechte – egal */ }
+}
+if (hass) hass.once('registry', () => refreshCardResource());
+
 /** Darf diese Entität bedient werden? Nur wenn Bedienung erlaubt ist und ein bedienbares Symbol sie im Projekt nutzt */
 function controlAllowed(entityId) {
   if (project.settings.allowControl === false) return 'Bedienung ist in den Projekteinstellungen ausgeschaltet';
@@ -173,6 +216,11 @@ async function handleApi(req, res, url) {
       await updates.check();
       if (slugP) updates.state.slug = await slugP;
       return send(res, 200, updates.state);
+    case 'GET /api/card':
+      return send(res, 200, await cardStatus());
+    case 'POST /api/card/install': {
+      try { return send(res, 200, await installCard()); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
     case 'GET /api/license':
       return send(res, 200, lic.check());
     case 'POST /api/license': {

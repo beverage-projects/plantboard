@@ -78,9 +78,11 @@ def({
     { k: 'tMax', l: 'Temp. heiß (rot)', t: 'num', d: 75 },
     { k: 'flowTag', l: 'Durchfluss aktiv (Variable)', t: 'tag' },
     { k: 'flowMin', l: 'Durchfluss ab Wert >', t: 'num', d: 0 },
+    { k: 'flowScale', l: 'Geschwindigkeit folgt dem Wert (wenig = langsam, viel = schnell)', t: 'bool', d: false },
+    { k: 'flowMax', l: 'Wert für volle Geschwindigkeit', t: 'num', d: 100 },
     { k: 'always', l: 'Immer animieren', t: 'bool', d: false },
     { k: 'reverse', l: 'Flussrichtung umkehren', t: 'bool', d: false },
-    { k: 'speed', l: 'Animationsdauer (s)', t: 'num', d: 0.9 },
+    { k: 'speed', l: 'Animationsdauer (s) – bei voller Geschwindigkeit', t: 'num', d: 0.9 },
   ],
   render(e) {
     const pts = (e.points || []).map((p) => `${p[0]},${p[1]}`).join(' ');
@@ -97,10 +99,20 @@ def({
     if (e.p.tempTag) fill.setAttribute('stroke', tempColor(ctx.good(e.p.tempTag) ? ctx.v(e.p.tempTag) : null, n(e.p.tMin, 20), n(e.p.tMax, 75)));
     else fill.setAttribute('stroke', e.p.color || '#d9534f');
     let on = !!e.p.always;
+    let dur = n(e.p.speed, 0.9);
     if (e.p.flowTag) {
       const v = ctx.v(e.p.flowTag);
       on = ctx.good(e.p.flowTag) && (typeof v === 'boolean' ? v : n(v) > n(e.p.flowMin, 0));
+      // Geschwindigkeit proportional zum Wert: volle Geschwindigkeit bei „Wert für volle Geschwindigkeit“,
+      // höchstens 8-mal langsamer bei kleinen Werten
+      if (on && e.p.flowScale && typeof v !== 'boolean') {
+        const frac = Math.min(1, Math.max(0.125, Math.abs(n(v)) / Math.max(1e-6, n(e.p.flowMax, 100))));
+        dur = n(e.p.speed, 0.9) / frac;
+      }
     }
+    // Nur bei spürbarer Änderung setzen, damit die Animation nicht ständig springt
+    const curDur = parseFloat(flow.style.animationDuration) || 0;
+    if (Math.abs(curDur - dur) > dur * 0.08) flow.style.animationDuration = `${dur.toFixed(2)}s`;
     flow.classList.toggle('on', on);
     flow.classList.toggle('rev', !!e.p.reverse);
   },
@@ -922,11 +934,12 @@ const haBad = (ctx, id) => !!id && (!ctx.ha(id) || ['unavailable', 'unknown'].in
 def({
   type: 'room', name: 'Raum', back: true, w: 260, h: 180,
   props: [{ k: 'name', l: 'Raumname', t: 'text', d: 'Wohnzimmer' }, { k: 'floor', l: 'Bodenfarbe', t: 'color', d: '#1b2638' },
+    { k: 'floorOp', l: 'Deckkraft Boden % (0 = durchsichtig, z. B. über einem Grundriss-Bild)', t: 'num', d: 100 },
     { k: 'wall', l: 'Wandfarbe', t: 'color', d: '#cbd5e1' }, { k: 'ww', l: 'Wandstärke', t: 'num', d: 6 },
     ent('Temperatur (optional)', ['sensor'], 'tempEntity'), ent('Luftfeuchte (optional)', ['sensor'], 'humEntity')],
   render(e) {
     const ww = n(e.p.ww, 6);
-    return `<rect x="0" y="0" width="${e.w}" height="${e.h}" fill="${esc(e.p.floor)}" stroke="${esc(e.p.wall)}" stroke-width="${ww}" stroke-linejoin="miter"/>
+    return `<rect x="0" y="0" width="${e.w}" height="${e.h}" fill="${esc(e.p.floor)}" fill-opacity="${Math.min(100, Math.max(0, n(e.p.floorOp, 100))) / 100}" stroke="${esc(e.p.wall)}" stroke-width="${ww}" stroke-linejoin="miter"/>
       <text x="${ww + 8}" y="${ww + 20}" class="room-name">${esc(e.p.name)}</text><text data-r="vals" x="${ww + 8}" y="${ww + 38}" class="room-vals"></text>`;
   },
   update(g, e, ctx) {
@@ -1095,9 +1108,325 @@ def({
   },
 });
 
+
+// =================================================================== Energie: PV, Batterie, Netz, Wallbox, Haus
+/** Leistung als Zahl in Watt (Einheit W/kW/MW wird erkannt; ohne Einheit: Wert wie geliefert) */
+function watts(ctx, id) {
+  if (!id || !ctx.good(id)) return null;
+  const v = Number(ctx.v(id));
+  if (!isFinite(v)) return null;
+  const u = String(ctx.unit(id) || '').trim();
+  if (/^kw$/i.test(u)) return v * 1000;
+  if (/^mw$/i.test(u)) return v * 1e6;
+  return v;
+}
+/** Leistung anzeigen: ab 1000 W in kW */
+function fmtW(w, unitHint = 'W') {
+  if (w == null) return '—';
+  const a = Math.abs(w);
+  if (unitHint !== 'W') return `${a.toLocaleString('de-DE', { maximumFractionDigits: 2 })} ${unitHint}`;
+  if (a >= 1000) return `${(a / 1000).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} kW`;
+  return `${Math.round(a).toLocaleString('de-DE')} W`;
+}
+/** Einheit für die Anzeige: W/kW → Watt-Logik, sonst Originaleinheit */
+const unitHint = (ctx, id) => { const u = String(ctx.unit(id) || '').trim(); return !u || /^(k|m)?w$/i.test(u) ? 'W' : u; };
+const pw = (ctx, id) => fmtW(watts(ctx, id), unitHint(ctx, id));
+const EN = {
+  power: (l = 'Leistung') => ({ k: 'powerTag', l, t: 'tag' }),
+  inv: (l) => ({ k: 'invert', l, t: 'bool', d: false }),
+  threshold: { k: 'minW', l: 'Aktiv ab (W)', t: 'num', d: 20 },
+};
+
+// ---------------------------------------------------------------- PV-Anlage
+def({
+  type: 'pv', name: 'PV-Anlage', w: 150, h: 84, kw: 'photovoltaik solar strom modul wechselrichter leistung energie',
+  props: [P.label('PV'), EN.power('Leistung (W/kW)'), { k: 'energyTag', l: 'Ertrag heute (optional)', t: 'tag' }, { k: 'peak', l: 'Spitzenleistung kWp (für die Anzeige)', t: 'num', d: 10 }, EN.threshold],
+  render(e) {
+    const { w, h } = e;
+    const ph = h * 0.7;
+    const sk = w * 0.14;
+    const cells = [];
+    for (let r = 1; r < 3; r++) cells.push(`<line x1="${sk * (1 - r / 3)}" y1="${(ph * r) / 3}" x2="${w - sk * (r / 3)}" y2="${(ph * r) / 3}"/>`);
+    for (let c = 1; c < 6; c++) { const x = (w - sk) * (c / 6); cells.push(`<line x1="${x + sk}" y1="0" x2="${x}" y2="${ph}"/>`); }
+    return `<path d="M${sk},0 H${w} L${w - sk},${ph} H0 Z" class="en-pv"/>
+      <g class="en-pv-cells">${cells.join('')}</g>
+      <path d="M${sk},0 H${w} L${w - sk},${ph} H0 Z" data-r="shine" class="en-pv-shine"/>
+      <rect x="0" y="${ph + 4}" width="${w}" height="6" rx="3" class="en-bar-bg"/><rect data-r="bar" x="0" y="${ph + 4}" width="0" height="6" rx="3" class="en-bar-pv"/>
+      <text data-r="pw" class="sym-value" x="${w / 2}" y="${h + 12}" text-anchor="middle"></text>
+      <text data-r="en" class="sym-value sm" x="${w / 2}" y="${h + 28}" text-anchor="middle"></text>${label(e, 'top')}`;
+  },
+  update(g, e, ctx) {
+    const W = watts(ctx, e.p.powerTag);
+    const frac = W == null ? 0 : Math.min(1, Math.max(0, W / (n(e.p.peak, 10) * 1000 || 1)));
+    g.classList.toggle('en-on', W != null && W > n(e.p.minW, 20));
+    g.classList.toggle('bad', !!e.p.powerTag && W == null);
+    g.querySelector('[data-r=bar]').setAttribute('width', e.w * frac);
+    g.querySelector('[data-r=shine]').style.opacity = (0.08 + frac * 0.55).toFixed(2);
+    g.querySelector('[data-r=pw]').textContent = e.p.powerTag ? pw(ctx, e.p.powerTag) : '';
+    g.querySelector('[data-r=en]').textContent = e.p.energyTag ? `heute ${ctx.f(e.p.energyTag)}` : '';
+  },
+});
+
+// ---------------------------------------------------------------- Batteriespeicher
+def({
+  type: 'battery', name: 'Batteriespeicher', w: 70, h: 110, kw: 'akku speicher hausspeicher ladestand soc energie',
+  props: [P.label('Batterie'), { k: 'socTag', l: 'Ladestand %', t: 'tag' }, EN.power('Leistung (W/kW)'), EN.inv('Vorzeichen umkehren (Standard: + = Laden, − = Entladen)'), EN.threshold],
+  render(e) {
+    const { w, h } = e;
+    const cap = Math.min(10, h * 0.08);
+    return `<rect x="${w * 0.32}" y="0" width="${w * 0.36}" height="${cap + 2}" rx="2" class="en-batt-cap"/>
+      <rect x="0" y="${cap}" width="${w}" height="${h - cap}" rx="7" class="en-batt"/>
+      <rect data-r="lvl" x="4" y="${h - 4}" width="${w - 8}" height="0" rx="4" class="en-batt-lvl"/>
+      <text data-r="soc" class="en-batt-soc" x="${w / 2}" y="${cap + (h - cap) / 2 + 6}" text-anchor="middle"></text>
+      <text data-r="pw" class="sym-value sm" x="${w / 2}" y="${h + 16}" text-anchor="middle"></text>${label(e, 'top')}`;
+  },
+  update(g, e, ctx) {
+    const cap = Math.min(10, e.h * 0.08);
+    const soc = e.p.socTag && ctx.good(e.p.socTag) ? Math.min(100, Math.max(0, n(ctx.v(e.p.socTag)))) : null;
+    const inner = e.h - cap - 8;
+    const lh = soc == null ? 0 : (inner * soc) / 100;
+    const lvl = g.querySelector('[data-r=lvl]');
+    lvl.setAttribute('y', e.h - 4 - lh); lvl.setAttribute('height', lh);
+    g.classList.toggle('en-low', soc != null && soc < 20);
+    g.classList.toggle('en-mid', soc != null && soc >= 20 && soc < 50);
+    g.querySelector('[data-r=soc]').textContent = soc == null ? '' : `${Math.round(soc)} %`;
+    let W = watts(ctx, e.p.powerTag);
+    if (W != null && e.p.invert) W = -W;
+    const act = W != null && Math.abs(W) > n(e.p.minW, 20);
+    g.classList.toggle('en-charge', act && W > 0);
+    g.classList.toggle('en-discharge', act && W < 0);
+    g.querySelector('[data-r=pw]').textContent = !e.p.powerTag ? '' : !act ? (W == null ? '—' : 'Standby') : `${W > 0 ? '▲ lädt' : '▼ entlädt'} ${pw(ctx, e.p.powerTag)}`;
+    g.classList.toggle('bad', (!!e.p.socTag && soc == null));
+  },
+});
+
+// ---------------------------------------------------------------- Netzanschluss
+def({
+  type: 'grid', name: 'Stromnetz', w: 70, h: 90, kw: 'netz zähler bezug einspeisung strommast hausanschluss energie',
+  props: [P.label('Netz'), EN.power('Leistung am Zähler (W/kW)'), EN.inv('Vorzeichen umkehren (Standard: + = Bezug, − = Einspeisung)'), EN.threshold],
+  render(e) {
+    const { w, h } = e;
+    const cx = w / 2;
+    return `<g class="en-mast"><path d="M${cx - w * 0.28},${h} L${cx},${h * 0.05} L${cx + w * 0.28},${h}"/>
+      <path d="M${cx - w * 0.42},${h * 0.22} H${cx + w * 0.42} M${cx - w * 0.32},${h * 0.42} H${cx + w * 0.32}"/>
+      <path d="M${cx - w * 0.18},${h * 0.58} L${cx + w * 0.22},${h * 0.78} M${cx + w * 0.18},${h * 0.58} L${cx - w * 0.22},${h * 0.78}"/></g>
+      <text data-r="st" class="sym-value sm" x="${cx}" y="${h + 15}" text-anchor="middle"></text>
+      <text data-r="pw" class="sym-value" x="${cx}" y="${h + 31}" text-anchor="middle"></text>${label(e, 'top')}`;
+  },
+  update(g, e, ctx) {
+    let W = watts(ctx, e.p.powerTag);
+    if (W != null && e.p.invert) W = -W;
+    const act = W != null && Math.abs(W) > n(e.p.minW, 20);
+    g.classList.toggle('en-import', act && W > 0);
+    g.classList.toggle('en-export', act && W < 0);
+    g.classList.toggle('bad', !!e.p.powerTag && W == null);
+    g.querySelector('[data-r=st]').textContent = !e.p.powerTag ? '' : !act ? (W == null ? '' : 'ausgeglichen') : W > 0 ? 'Bezug' : 'Einspeisung';
+    g.querySelector('[data-r=pw]').textContent = e.p.powerTag ? pw(ctx, e.p.powerTag) : '';
+  },
+});
+
+// ---------------------------------------------------------------- Wallbox
+def({
+  type: 'wallbox', name: 'Wallbox', w: 60, h: 90, kw: 'laden auto elektroauto ladestation e-auto energie',
+  props: [P.label('Wallbox'), EN.power('Ladeleistung (W/kW)'), { k: 'plugTag', l: 'Auto angesteckt (optional)', t: 'tag' }, { k: 'carSocTag', l: 'Ladestand Auto % (optional)', t: 'tag' }, EN.threshold],
+  render(e) {
+    const { w, h } = e;
+    const bw = w * 0.72;
+    return `<rect x="0" y="0" width="${bw}" height="${h * 0.62}" rx="7" class="en-wb"/>
+      <rect x="${bw * 0.2}" y="${h * 0.1}" width="${bw * 0.6}" height="${h * 0.16}" rx="2" class="en-wb-disp"/>
+      <path d="M${bw * 0.55},${h * 0.32} L${bw * 0.38},${h * 0.47} H${bw * 0.52} L${bw * 0.45},${h * 0.58} L${bw * 0.66},${h * 0.42} H${bw * 0.52} Z" class="en-bolt"/>
+      <path d="M${bw},${h * 0.45} C${w * 1.02},${h * 0.5} ${w},${h * 0.78} ${w * 0.78},${h * 0.86}" class="en-cable"/>
+      <rect x="${w * 0.6}" y="${h * 0.82}" width="${w * 0.28}" height="${h * 0.12}" rx="2" class="en-wb-plug"/>
+      <text data-r="pw" class="sym-value sm" x="${w / 2}" y="${h + 14}" text-anchor="middle"></text>
+      <text data-r="soc" class="sym-value sm" x="${w / 2}" y="${h + 29}" text-anchor="middle"></text>${label(e, 'top')}`;
+  },
+  update(g, e, ctx) {
+    const W = watts(ctx, e.p.powerTag);
+    const charging = W != null && W > n(e.p.minW, 20);
+    const plugged = e.p.plugTag ? ctx.b(e.p.plugTag) : charging;
+    g.classList.toggle('en-on', charging);
+    g.classList.toggle('en-plugged', plugged);
+    g.querySelector('[data-r=pw]').textContent = !e.p.powerTag ? '' : charging ? pw(ctx, e.p.powerTag) : plugged ? 'angesteckt' : 'frei';
+    g.querySelector('[data-r=soc]').textContent = e.p.carSocTag && ctx.good(e.p.carSocTag) ? `🚗 ${ctx.f(e.p.carSocTag)}` : '';
+  },
+});
+
+// ---------------------------------------------------------------- Hausverbrauch
+def({
+  type: 'house', name: 'Hausverbrauch', w: 80, h: 76, kw: 'haus verbrauch last strom energie',
+  props: [P.label('Haus'), EN.power('Verbrauch (W/kW)'), { k: 'energyTag', l: 'Verbrauch heute (optional)', t: 'tag' }],
+  render(e) {
+    const { w, h } = e;
+    return `<path d="M${w * 0.06},${h * 0.44} L${w / 2},${h * 0.04} L${w * 0.94},${h * 0.44}" class="en-roof"/>
+      <rect x="${w * 0.16}" y="${h * 0.4}" width="${w * 0.68}" height="${h * 0.58}" class="en-house"/>
+      <rect x="${w * 0.42}" y="${h * 0.66}" width="${w * 0.16}" height="${h * 0.32}" class="en-house-door"/>
+      <text data-r="pw" class="sym-value" x="${w / 2}" y="${h + 16}" text-anchor="middle"></text>
+      <text data-r="en" class="sym-value sm" x="${w / 2}" y="${h + 32}" text-anchor="middle"></text>${label(e, 'top')}`;
+  },
+  update(g, e, ctx) {
+    g.querySelector('[data-r=pw]').textContent = e.p.powerTag ? pw(ctx, e.p.powerTag) : '';
+    g.querySelector('[data-r=en]').textContent = e.p.energyTag ? `heute ${ctx.f(e.p.energyTag)}` : '';
+  },
+});
+
+// ---------------------------------------------------------------- Wechselrichter
+def({
+  type: 'inverter', name: 'Wechselrichter', w: 70, h: 80, kw: 'inverter wr hybrid strom energie',
+  props: [P.label('Wechselrichter'), EN.power('Leistung AC (W/kW)'), { k: 'faultTag', l: 'Störung (optional)', t: 'tag' }, EN.threshold],
+  render(e) {
+    const { w, h } = e;
+    return `<rect x="0" y="0" width="${w}" height="${h}" rx="8" class="en-inv"/>
+      <line x1="${w * 0.15}" y1="${h * 0.85}" x2="${w * 0.85}" y2="${h * 0.15}" class="en-inv-diag"/>
+      <text x="${w * 0.3}" y="${h * 0.38}" text-anchor="middle" class="en-inv-t">=</text>
+      <path d="M${w * 0.52},${h * 0.7} q${w * 0.06},-${h * 0.12} ${w * 0.12},0 t${w * 0.12},0" class="en-inv-ac"/>
+      <text data-r="pw" class="sym-value sm" x="${w / 2}" y="${h + 15}" text-anchor="middle"></text>${label(e, 'top')}`;
+  },
+  update(g, e, ctx) {
+    const W = watts(ctx, e.p.powerTag);
+    const fault = e.p.faultTag && ctx.b(e.p.faultTag);
+    g.classList.toggle('en-on', !fault && W != null && Math.abs(W) > n(e.p.minW, 20));
+    g.classList.toggle('st-fault', !!fault);
+    g.querySelector('[data-r=pw]').textContent = e.p.powerTag ? pw(ctx, e.p.powerTag) : '';
+  },
+});
+
+// ---------------------------------------------------------------- Stromleitung (gezeichnet wie ein Rohr)
+def({
+  type: 'cable', name: 'Stromleitung', isPipe: true, drawHint: 'Stromleitung zeichnen', kw: 'kabel leitung strom energiefluss',
+  props: [
+    { k: 'width', l: 'Stärke', t: 'num', d: 4 },
+    { k: 'color', l: 'Farbe', t: 'color', d: '#facc15' },
+    { k: 'flowTag', l: 'Leistung (Variable) – Fluss läuft, wenn Wert über der Schwelle', t: 'tag' },
+    { k: 'minW', l: 'Aktiv ab (W)', t: 'num', d: 20 },
+    { k: 'signDir', l: 'Richtung nach Vorzeichen (negativ = rückwärts)', t: 'bool', d: true },
+    { k: 'reverse', l: 'Richtung umkehren', t: 'bool', d: false },
+    { k: 'flowMax', l: 'Leistung für volle Geschwindigkeit (W)', t: 'num', d: 5000 },
+    { k: 'speed', l: 'Animationsdauer (s) – bei voller Geschwindigkeit', t: 'num', d: 0.7 },
+    { k: 'showVal', l: 'Leistung an der Leitung anzeigen', t: 'bool', d: false },
+  ],
+  render(e) {
+    const pts = (e.points || []).map((p) => `${p[0]},${p[1]}`).join(' ');
+    const w = n(e.p.width, 4);
+    const [a, b] = [e.points?.[0] || [0, 0], e.points?.[1] || [0, 0]];
+    return `<polyline class="pipe-hit" points="${pts}" stroke-width="${Math.max(w + 12, 16)}"/>
+      <polyline class="en-line" points="${pts}" stroke="${esc(e.p.color)}" stroke-width="${w}"/>
+      <polyline data-r="flow" class="en-flow" points="${pts}" stroke="${esc(e.p.color)}" stroke-width="${w + 3}" style="animation-duration:${n(e.p.speed, 0.7)}s"/>
+      <text data-r="val" class="sym-value sm en-lineval" x="${(a[0] + b[0]) / 2}" y="${(a[1] + b[1]) / 2 - w - 4}" text-anchor="middle"></text>`;
+  },
+  update(g, e, ctx) {
+    const flow = g.querySelector('[data-r=flow]');
+    const W = watts(ctx, e.p.flowTag);
+    const on = !!e.p.flowTag && W != null && Math.abs(W) > n(e.p.minW, 20);
+    let rev = !!e.p.reverse;
+    if (e.p.signDir && W != null && W < 0) rev = !rev;
+    const frac = W == null ? 1 : Math.min(1, Math.max(0.125, Math.abs(W) / Math.max(1, n(e.p.flowMax, 5000))));
+    const dur = n(e.p.speed, 0.7) / frac;
+    const cur = parseFloat(flow.style.animationDuration) || 0;
+    if (Math.abs(cur - dur) > dur * 0.08) flow.style.animationDuration = `${dur.toFixed(2)}s`;
+    flow.classList.toggle('on', on);
+    flow.classList.toggle('rev', rev);
+    g.querySelector('[data-r=val]').textContent = e.p.showVal && e.p.flowTag ? pw(ctx, e.p.flowTag) : '';
+  },
+});
+
+// ---------------------------------------------------------------- Energiefluss-Übersicht
+def({
+  type: 'energyflow', name: 'Energiefluss', w: 360, h: 300, kw: 'energie fluss übersicht pv batterie netz haus wallbox verteilung',
+  props: [
+    { k: 'pvTag', l: 'PV-Leistung', t: 'tag' },
+    { k: 'gridTag', l: 'Netz-Leistung (+ Bezug / − Einspeisung)', t: 'tag' },
+    { k: 'gridInv', l: 'Netz: Vorzeichen umkehren', t: 'bool', d: false },
+    { k: 'battTag', l: 'Batterie-Leistung (+ Laden / − Entladen)', t: 'tag' },
+    { k: 'battInv', l: 'Batterie: Vorzeichen umkehren', t: 'bool', d: false },
+    { k: 'socTag', l: 'Batterie-Ladestand %', t: 'tag' },
+    { k: 'homeTag', l: 'Hausverbrauch (leer = berechnet)', t: 'tag' },
+    { k: 'wbTag', l: 'Wallbox-Leistung (optional)', t: 'tag' },
+    { k: 'minW', l: 'Fluss ab (W)', t: 'num', d: 20 },
+    { k: 'bg', l: 'Hintergrund', t: 'color', d: '#0f172a' },
+  ],
+  render(e) {
+    const { w, h } = e;
+    const r = Math.max(22, Math.min(w, h) * 0.12);
+    const N = efNodes(w, h, !!e.p.wbTag);
+    const node = (k, cls, ico, name) => (k === 'pv' ? `<g class="ef-node ${cls}" data-n="${k}" transform="translate(${N[k][0]},${N[k][1]})">
+        <circle r="${r}" class="ef-ring"/><text y="${-r * 0.18}" text-anchor="middle" class="ef-ico" style="font-size:${r * 0.62}px">${ico}</text>
+        <text data-r="v" y="${r * 0.5}" text-anchor="middle" class="ef-val" style="font-size:${Math.max(10, r * 0.36)}px"></text>
+        <text x="${r + 8}" y="-4" class="ef-name">${name}</text><text data-r="s" x="${r + 8}" y="10" class="ef-sub"></text></g>` : `<g class="ef-node ${cls}" data-n="${k}" transform="translate(${N[k][0]},${N[k][1]})">
+        <circle r="${r}" class="ef-ring"/><text y="${-r * 0.18}" text-anchor="middle" class="ef-ico" style="font-size:${r * 0.62}px">${ico}</text>
+        <text data-r="v" y="${r * 0.5}" text-anchor="middle" class="ef-val" style="font-size:${Math.max(10, r * 0.36)}px"></text>
+        <text y="${r + 14}" text-anchor="middle" class="ef-name">${name}</text><text data-r="s" y="${r + 28}" text-anchor="middle" class="ef-sub"></text></g>`);
+    const line = (k, a, b) => {
+      const [x1, y1] = N[a]; const [x2, y2] = N[b];
+      const d = Math.hypot(x2 - x1, y2 - y1) || 1;
+      const ux = (x2 - x1) / d; const uy = (y2 - y1) / d;
+      const p = `M${x1 + ux * r},${y1 + uy * r} L${x2 - ux * r},${y2 - uy * r}`;
+      return `<path d="${p}" class="ef-line ef-${k}"/><path data-f="${k}" d="${p}" class="ef-flow ef-${k}"/>`;
+    };
+    const lines = EF_LINES.filter(([, a, b]) => N[a] && N[b]).map(([k, a, b]) => line(k, a, b)).join('');
+    return `<rect x="0" y="0" width="${w}" height="${h}" rx="12" fill="${esc(e.p.bg)}" class="ef-card"/>${lines}
+      ${node('pv', 'ef-pv', '☀', 'PV')}${node('grid', 'ef-grid', '⚡', 'Netz')}${node('batt', 'ef-batt', '🔋', 'Batterie')}${node('home', 'ef-home', '🏠', 'Haus')}
+      ${N.wb ? node('wb', 'ef-wb', '🚗', 'Wallbox') : ''}`;
+  },
+  update(g, e, ctx) {
+    const minW = n(e.p.minW, 20);
+    const pv = Math.max(0, watts(ctx, e.p.pvTag) ?? 0);
+    let grid = watts(ctx, e.p.gridTag) ?? 0; if (e.p.gridInv) grid = -grid;
+    let batt = watts(ctx, e.p.battTag) ?? 0; if (e.p.battInv) batt = -batt;
+    const wb = Math.max(0, watts(ctx, e.p.wbTag) ?? 0);
+    const imp = Math.max(0, grid); const exp = Math.max(0, -grid);
+    const chg = Math.max(0, batt); const dis = Math.max(0, -batt);
+    // Hausverbrauch inkl. Wallbox: gemessen oder aus der Bilanz
+    const homeMeas = watts(ctx, e.p.homeTag);
+    const load = homeMeas != null ? Math.max(0, homeMeas) + (e.p.wbTag ? wb : 0) : Math.max(0, pv + imp + dis - exp - chg);
+    // Verteilung: PV zuerst ins Haus, dann in die Batterie, Rest ins Netz
+    const pvHome = Math.min(pv, load);
+    const pvBatt = Math.min(pv - pvHome, chg);
+    const pvGrid = Math.max(0, Math.min(pv - pvHome - pvBatt, exp));
+    const battHome = Math.min(dis, load - pvHome);
+    const battGrid = Math.max(0, Math.min(dis - battHome, exp - pvGrid));
+    const gridHome = Math.max(0, load - pvHome - battHome);
+    const gridBatt = Math.max(0, chg - pvBatt);
+    const F = { pv_home: pvHome, pv_batt: pvBatt, pv_grid: pvGrid, batt_home: battHome, grid_home: gridHome, grid_batt: gridBatt, batt_grid: battGrid, home_wb: e.p.wbTag ? wb : 0 };
+    const max = Math.max(1, ...Object.values(F));
+    g.querySelectorAll('[data-f]').forEach((p) => {
+      const k = p.dataset.f;
+      const v = F[k] || 0;
+      const on = v > minW;
+      // Leitungen sind in der Richtung von → nach gezeichnet; Rückflüsse (z. B. Batterie → Netz) haben eigene Linien
+      p.classList.toggle('on', on);
+      p.previousElementSibling.classList.toggle('on', on);
+      if (on) {
+        const dur = 0.6 + 2.4 * (1 - Math.sqrt(v / max));
+        const cur = parseFloat(p.style.animationDuration) || 0;
+        if (Math.abs(cur - dur) > dur * 0.1) p.style.animationDuration = `${dur.toFixed(2)}s`;
+      }
+    });
+    const set = (k, v, s) => { const nd = g.querySelector(`[data-n=${k}]`); if (!nd) return; nd.querySelector('[data-r=v]').textContent = v; nd.querySelector('[data-r=s]').textContent = s || ''; };
+    const has = (t) => !!t && watts(ctx, t) != null;
+    set('pv', e.p.pvTag ? (has(e.p.pvTag) ? fmtW(pv) : '—') : '');
+    set('grid', e.p.gridTag ? (has(e.p.gridTag) ? fmtW(Math.abs(grid)) : '—') : '', imp > minW ? 'Bezug' : exp > minW ? 'Einspeisung' : '');
+    const soc = e.p.socTag && ctx.good(e.p.socTag) ? `${Math.round(n(ctx.v(e.p.socTag)))} %` : '';
+    set('batt', e.p.battTag ? (has(e.p.battTag) ? fmtW(Math.abs(batt)) : '—') : soc, [chg > minW ? 'lädt' : dis > minW ? 'entlädt' : '', e.p.battTag ? soc : ''].filter(Boolean).join(' · '));
+    set('home', fmtW(load), homeMeas == null && !e.p.homeTag ? 'berechnet' : '');
+    if (e.p.wbTag) set('wb', has(e.p.wbTag) ? fmtW(wb) : '—', wb > minW ? 'lädt' : '');
+    g.querySelector('.ef-pv')?.classList.toggle('on', pv > minW);
+    g.querySelector('.ef-grid')?.classList.toggle('on', imp > minW || exp > minW);
+    g.querySelector('.ef-batt')?.classList.toggle('on', chg > minW || dis > minW);
+    g.querySelector('.ef-wb')?.classList.toggle('on', wb > minW);
+  },
+});
+const EF_LINES = [['pv_home', 'pv', 'home'], ['pv_batt', 'pv', 'batt'], ['pv_grid', 'pv', 'grid'], ['grid_home', 'grid', 'home'], ['batt_home', 'batt', 'home'],
+  ['grid_batt', 'grid', 'batt'], ['batt_grid', 'batt', 'grid'], ['home_wb', 'home', 'wb']];
+function efNodes(w, h, wb) {
+  const m = Math.max(30, Math.min(w, h) * 0.17);
+  const N = { pv: [w / 2, m], grid: [m, h * 0.5], batt: [w / 2, h - m - 18], home: [w - m, h * 0.5] };
+  if (wb) { N.home = [w - m, h * 0.36]; N.wb = [w - m, h - m - 18]; }
+  return N;
+}
+
 /** Bereich und Gruppe je Symbol für die Palette */
 export const AREAS = [['all', 'Alle Bereiche'], ['zuhause', 'Zuhause (Grundriss)'], ['heizung', 'Heizungsanlage'], ['brauerei', 'Brauerei'], ['allg', 'Nur allgemeine Symbole']];
-const AREA_GROUPS = { zuhause: ['Grundriss', 'Smart Home'], heizung: ['Wärmeerzeuger', 'Speicher & Verbraucher'], brauerei: ['Sudhaus', 'Gär- & Lagerkeller', 'Rohstoffe'] };
+const AREA_GROUPS = { zuhause: ['Grundriss', 'Smart Home', 'Energie'], heizung: ['Wärmeerzeuger', 'Speicher & Verbraucher', 'Strom & Energie'], brauerei: ['Sudhaus', 'Gär- & Lagerkeller', 'Rohstoffe'] };
 const COMMON_GROUPS = ['Behälter & Rohre', 'Aktoren', 'Sensoren', 'Anzeigen', 'Navigation & Grafik'];
 const PLACE = {
   boiler: ['heizung', 'Wärmeerzeuger'], heatpump: ['heizung', 'Wärmeerzeuger'], solar: ['heizung', 'Wärmeerzeuger'],
@@ -1107,6 +1436,10 @@ const PLACE = {
   room: ['zuhause', 'Grundriss'], wall: ['zuhause', 'Grundriss'], door: ['zuhause', 'Grundriss'], window: ['zuhause', 'Grundriss'],
   ha_light: ['zuhause', 'Smart Home'], ha_switch: ['zuhause', 'Smart Home'], ha_cover: ['zuhause', 'Smart Home'], ha_contact: ['zuhause', 'Smart Home'], ha_value: ['zuhause', 'Smart Home'],
   silo: ['brauerei', 'Rohstoffe'], screw: ['brauerei', 'Rohstoffe'],
+  energyflow: [['zuhause', 'Energie'], ['heizung', 'Strom & Energie']], pv: [['zuhause', 'Energie'], ['heizung', 'Strom & Energie']],
+  battery: [['zuhause', 'Energie'], ['heizung', 'Strom & Energie']], grid: [['zuhause', 'Energie'], ['heizung', 'Strom & Energie']],
+  wallbox: [['zuhause', 'Energie']], house: [['zuhause', 'Energie']], inverter: [['zuhause', 'Energie'], ['heizung', 'Strom & Energie']],
+  cable: [['zuhause', 'Energie'], ['heizung', 'Strom & Energie']],
   pipe: ['allg', 'Behälter & Rohre'], tank: ['allg', 'Behälter & Rohre'], agitank: ['allg', 'Behälter & Rohre'], hex: ['allg', 'Behälter & Rohre'],
   pump: ['allg', 'Aktoren'], fan: ['allg', 'Aktoren'], valve: ['allg', 'Aktoren'], valve3: ['allg', 'Aktoren'],
   sensor: ['allg', 'Sensoren'], lamp: ['allg', 'Sensoren'],
@@ -1120,10 +1453,14 @@ export function paletteGroups(area = 'all', query = '') {
   const match = (s) => !q || `${s.name} ${s.type} ${s.kw || ''}`.toLowerCase().includes(q);
   const groups = [];
   const areas = area === 'all' ? Object.keys(AREA_GROUPS) : AREA_GROUPS[area] ? [area] : [];
-  areas.forEach((a) => AREA_GROUPS[a].forEach((gname) => groups.push([gname, (t) => PLACE[t]?.[0] === a && PLACE[t]?.[1] === gname])));
-  COMMON_GROUPS.forEach((gname) => groups.push([gname, (t) => PLACE[t]?.[0] === 'allg' && PLACE[t]?.[1] === gname]));
+  // PLACE[t] ist [Bereich, Gruppe] oder eine Liste davon (Symbol in mehreren Bereichen)
+  const places = (t) => (!PLACE[t] ? [] : Array.isArray(PLACE[t][0]) ? PLACE[t] : [PLACE[t]]);
+  const inGroup = (t, a, gname) => places(t).some(([pa, pg]) => pa === a && pg === gname);
+  const seen = new Set();
+  areas.forEach((a) => AREA_GROUPS[a].forEach((gname) => groups.push([gname, (t) => !seen.has(t) && inGroup(t, a, gname)])));
+  COMMON_GROUPS.forEach((gname) => groups.push([gname, (t) => inGroup(t, 'allg', gname)]));
   groups.push(['Weitere', (t) => !PLACE[t]]);
-  return groups.map(([gname, f]) => [gname, Object.values(SYMBOLS).filter((s) => f(s.type) && match(s))]).filter(([, items]) => items.length);
+  return groups.map(([gname, f]) => { const items = Object.values(SYMBOLS).filter((s) => f(s.type) && match(s)); items.forEach((s) => seen.add(s.type)); return [gname, items]; }).filter(([, items]) => items.length);
 }
 
 /** Gemeinsame Eigenschaften aller Symbole */
@@ -1145,6 +1482,7 @@ export function defaults(type) {
 export function previewSvg(type) {
   const s = SYMBOLS[type];
   if (type === 'wall') return '<svg viewBox="0 0 60 40"><polyline points="6,34 6,6 54,6" fill="none" stroke="#cbd5e1" stroke-width="6"/></svg>';
+  if (type === 'cable') return '<svg viewBox="0 0 60 40"><polyline points="4,30 30,30 30,10 56,10" fill="none" stroke="#facc15" stroke-width="4" stroke-dasharray="7 5"/></svg>';
   if (s.isPipe) return '<svg viewBox="0 0 60 40"><polyline points="4,30 30,30 30,10 56,10" class="pipe-wall" stroke-width="10"/><polyline points="4,30 30,30 30,10 56,10" class="pipe-fill" stroke="#d9534f" stroke-width="6"/></svg>';
   const e = { id: `pv-${type}`, type, w: s.w, h: s.h, p: { ...defaults(type), label: '' } };
   if (type === 'text') e.p.text = 'Abc';
